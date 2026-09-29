@@ -1,0 +1,72 @@
+"""ThreatLens API entry point.
+
+Run from backend/:  python -m uvicorn app.main:app --reload --port 8000
+Interactive API docs: http://localhost:8000/docs
+"""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.config import get_settings
+from app.db import init_db
+from app.jobs import runner
+from app.logging_config import setup_logging
+from app.routers import health, jobs
+
+logger = logging.getLogger("threatlens")
+settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Code that runs once when the server starts (before yield) and stops (after)."""
+    setup_logging()
+    init_db()
+    runner.mark_stale_jobs()
+    runner.start()
+    logger.info("ThreatLens %s started. Data folder: %s", settings.version, settings.data_dir)
+    yield
+    runner.shutdown()
+    logger.info("ThreatLens stopped")
+
+
+app = FastAPI(title="ThreatLens API", version=settings.version, lifespan=lifespan)
+
+# CORS: the browser only lets the frontend (port 5173) call this API (port 8000) if we allow it.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Turn Pydantic's list of errors into one readable sentence: {"detail": "..."}."""
+    parts = []
+    for err in exc.errors():
+        where = ".".join(str(p) for p in err.get("loc", []) if p != "body")
+        parts.append(f"{where}: {err.get('msg')}" if where else str(err.get("msg")))
+    return JSONResponse(status_code=422, content={"detail": "Invalid input. " + "; ".join(parts)})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+    """Last safety net: log the full error, send the user a short message."""
+    logger.exception("Unhandled error")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal server error ({exc.__class__.__name__}). See the log."},
+    )
+
+
+app.include_router(health.router, prefix="/api")
+app.include_router(jobs.router, prefix="/api")

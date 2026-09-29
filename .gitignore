@@ -1,0 +1,29 @@
+# --- Data, models and datasets (can be GBs; never commit) ---
+backend/data/
+*.joblib
+*.parquet
+*.pcap
+*.pcapng
+*.pcap.gz
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# --- Node / frontend ---
+node_modules/
+dist/
+*.tsbuildinfo
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

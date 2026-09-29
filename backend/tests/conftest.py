@@ -1,0 +1,40 @@
+"""Test setup: every test run uses a fresh temporary data folder, never the real database."""
+
+import os
+import tempfile
+import time
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import pytest
+
+# Must happen BEFORE the app is imported, because settings are read at import time.
+os.environ["THREATLENS_DATA_DIR"] = tempfile.mkdtemp(prefix="threatlens-test-")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def client() -> Iterator[TestClient]:
+    # "with" runs the app's startup code (create tables, start job runner) and shutdown code.
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def wait_for_job(client: TestClient) -> Callable[..., dict[str, Any]]:
+    """Poll GET /api/jobs/{id} until `condition(job)` is true or the timeout passes."""
+
+    def _wait(job_id: int, condition: Callable[[dict[str, Any]], bool], timeout: float = 10.0):
+        deadline = time.monotonic() + timeout
+        while True:
+            job = client.get(f"/api/jobs/{job_id}").json()
+            if condition(job):
+                return job
+            if time.monotonic() > deadline:
+                raise AssertionError(f"Timed out waiting for job {job_id}; last state: {job}")
+            time.sleep(0.2)
+
+    return _wait

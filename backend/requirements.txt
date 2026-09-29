@@ -1,0 +1,16 @@
+# ThreatLens backend dependencies.
+# Major versions are pinned (>=X.Y,<X+1) so a future breaking release cannot sneak in.
+# ML libraries (pandas, scikit-learn, xgboost, ...) are added in the phases that need them.
+
+# Web API
+fastapi>=0.115,<1
+uvicorn[standard]>=0.32,<1
+
+# Database and settings
+sqlalchemy>=2.0,<3
+pydantic>=2.9,<3
+pydantic-settings>=2.6,<3
+
+# Tests
+pytest>=8.3,<9
+httpx2>=2.13,<3   # used by FastAPI's TestClient (starlette 1.x prefers httpx2 over httpx)
