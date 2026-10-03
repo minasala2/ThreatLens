@@ -17,7 +17,9 @@ from app.config import get_settings
 from app.db import init_db
 from app.jobs import runner
 from app.logging_config import setup_logging
-from app.routers import health, jobs
+from app.jobs.datasets import mark_stale_datasets
+from app.services.ingest import configure_arrow
+from app.routers import datasets, health, jobs, settings as settings_router, uploads
 
 logger = logging.getLogger("threatlens")
 settings = get_settings()
@@ -27,8 +29,10 @@ settings = get_settings()
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Code that runs once when the server starts (before yield) and stops (after)."""
     setup_logging()
+    configure_arrow()
     init_db()
     runner.mark_stale_jobs()
+    mark_stale_datasets()
     runner.start()
     logger.info("ThreatLens %s started. Data folder: %s", settings.version, settings.data_dir)
     yield
@@ -37,6 +41,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="ThreatLens API", version=settings.version, lifespan=lifespan)
+app.state.settings = settings
 
 # CORS: the browser only lets the frontend (port 5173) call this API (port 8000) if we allow it.
 app.add_middleware(
@@ -70,3 +75,6 @@ async def unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
 
 app.include_router(health.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
+app.include_router(datasets.router, prefix="/api")
+app.include_router(uploads.router, prefix="/api")
+app.include_router(settings_router.router, prefix="/api")

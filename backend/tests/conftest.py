@@ -38,3 +38,25 @@ def wait_for_job(client: TestClient) -> Callable[..., dict[str, Any]]:
             time.sleep(0.2)
 
     return _wait
+
+
+@pytest.fixture
+def run_started(client: TestClient, wait_for_job: Callable[..., dict[str, Any]]):
+    """Given a {"dataset_id", "job_id"} answer, wait for the job to finish; return (job, dataset)."""
+
+    def _run(started: dict[str, Any], timeout: float = 30.0) -> tuple[dict[str, Any], dict[str, Any]]:
+        job = wait_for_job(
+            started["job_id"], lambda j: j["status"] in ("succeeded", "failed", "cancelled"), timeout
+        )
+        dataset = client.get(f"/api/datasets/{started['dataset_id']}").json()
+        return job, dataset
+
+    return _run
+
+
+@pytest.fixture
+def settings():
+    """The live Settings object; tests change it with monkeypatch.setattr(settings, ...)."""
+    from app.config import get_settings
+
+    return get_settings()

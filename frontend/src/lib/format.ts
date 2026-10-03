@@ -17,3 +17,28 @@ export function formatDuration(start: string | null, end: string | null): string
   const ms = (end ? new Date(end).getTime() : Date.now()) - new Date(start).getTime();
   return `${(ms / 1000).toFixed(1)} s`;
 }
+
+/** 1536 -> "1.5 KB", 300_000_000 -> "286.1 MB". */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "-";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+/** 445909 -> "445,909" (or "-" when unknown). */
+export function formatNumber(n: number | null | undefined): string {
+  return n === null || n === undefined ? "-" : n.toLocaleString();
+}
+
+/** A table cell as text: null -> empty, long text cut so the table stays readable. */
+export function formatCell(value: string | number | boolean | null, max = 60): string {
+  if (value === null) return "";
+  const text = typeof value === "number" && !Number.isInteger(value) ? String(Number(value.toPrecision(6))) : String(value);
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}

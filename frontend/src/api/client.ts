@@ -1,7 +1,21 @@
 // The one place that talks to the backend. Every page uses these typed functions,
 // so URLs, headers and error handling are written only once.
 
-import type { Health, Job, JobSummary } from "./types";
+import type {
+  ApiKey,
+  DataSource,
+  DatasetDetail,
+  DatasetPatch,
+  DatasetProfile,
+  DatasetSummary,
+  Health,
+  Job,
+  JobSummary,
+  Preset,
+  Preview,
+  Started,
+  UploadInit,
+} from "./types";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api";
 
@@ -22,10 +36,14 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000
     response = await fetch(`${API_URL}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...init.headers },
-      // Without a timeout a hung server would leave the GUI waiting forever.
-      signal: AbortSignal.timeout(timeoutMs),
+      // Without a timeout a hung server would leave the GUI waiting forever. A caller's own
+      // signal (e.g. the upload "Cancel" button) can abort the request too.
+      signal: init.signal
+        ? AbortSignal.any([AbortSignal.timeout(timeoutMs), init.signal])
+        : AbortSignal.timeout(timeoutMs),
     });
   } catch {
+    if (init.signal?.aborted) throw new ApiError("Cancelled.", 0);
     throw new ApiError("Cannot reach the backend. Is it running? (start it with start.bat)", 0);
   }
 
@@ -42,8 +60,12 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000
     }
     throw new ApiError(detail, response.status);
   }
+  if (response.status === 204) return undefined as T; // "No Content", e.g. after DELETE
   return (await response.json()) as T;
 }
+
+const post = <T>(path: string, body: unknown = {}) =>
+  request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
   health: () => request<Health>("/health", {}, 5000),
@@ -53,4 +75,45 @@ export const api = {
   startDemoJob: (seconds = 20) =>
     request<Job>("/jobs/demo", { method: "POST", body: JSON.stringify({ seconds }) }),
   cancelJob: (id: number) => request<Job>(`/jobs/${id}/cancel`, { method: "POST" }),
+
+  // ----- Dataset Hub -----
+  listDatasets: () => request<DatasetSummary[]>("/datasets"),
+  getDataset: (id: number) => request<DatasetDetail>(`/datasets/${id}`),
+  getProfile: (id: number) => request<DatasetProfile>(`/datasets/${id}/profile`, {}, 30_000),
+  getPreview: (id: number, offset: number, limit: number) =>
+    request<Preview>(`/datasets/${id}/preview?offset=${offset}&limit=${limit}`, {}, 30_000),
+  updateDataset: (id: number, patch: DatasetPatch) =>
+    request<DatasetDetail>(`/datasets/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteDataset: (id: number) => request<void>(`/datasets/${id}`, { method: "DELETE" }),
+  reprofile: (id: number) => post<Started>(`/datasets/${id}/profile`),
+  listPresets: () => request<Preset[]>("/datasets/presets"),
+  listSources: () => request<DataSource[]>("/datasets/sources"),
+  registerPath: (path: string, name?: string) => post<Started>("/datasets/register-path", { path, name }),
+  importSource: (source: string, limit?: number) =>
+    post<Started>(`/datasets/import/${source}`, limit ? { limit } : {}),
+  buildPhishingUrls: (body: {
+    phishing_dataset_ids: number[];
+    benign_dataset_id: number;
+    ratio: number;
+    seed?: number;
+    name?: string;
+  }) => post<Started>("/datasets/build-phishing-urls", body),
+
+  // ----- Chunked upload (see lib/upload.ts) -----
+  uploadInit: (filename: string, size_bytes: number) =>
+    post<UploadInit>("/uploads/init", { filename, size_bytes }),
+  uploadChunk: (uploadId: string, index: number, chunk: Blob, signal?: AbortSignal) =>
+    request<{ received: number; total_chunks: number }>(
+      `/uploads/${uploadId}/chunk?index=${index}`,
+      { method: "PUT", body: chunk, headers: { "Content-Type": "application/octet-stream" }, signal },
+      120_000, // a 10 MB chunk on a slow disk can take a while
+    ),
+  uploadComplete: (uploadId: string, name?: string) => post<Started>(`/uploads/${uploadId}/complete`, { name }),
+  uploadAbort: (uploadId: string) => request<void>(`/uploads/${uploadId}`, { method: "DELETE" }),
+
+  // ----- Settings: API keys (write-only) -----
+  listApiKeys: () => request<ApiKey[]>("/settings/api-keys"),
+  saveApiKey: (name: string, value: string) =>
+    request<ApiKey>(`/settings/api-keys/${name}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  deleteApiKey: (name: string) => request<ApiKey>(`/settings/api-keys/${name}`, { method: "DELETE" }),
 };

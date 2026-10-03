@@ -33,6 +33,26 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     job_workers: int = 2
 
+    # --- Dataset Hub (Phase 1) ---
+    # Largest single upload we accept. Bigger datasets should use "Register local path".
+    max_upload_bytes: int = 5 * 1024**3
+    # The browser sends files in pieces this big, so one request never holds a whole file.
+    upload_chunk_bytes: int = 10 * 1024**2
+    # Zip-bomb guards: a zip may not expand beyond this many bytes in total, and no member may
+    # be more than `max_zip_ratio` times bigger than its compressed size.
+    max_extract_bytes: int = 20 * 1024**3
+    max_zip_ratio: int = 200
+    # Rows read from a CSV at a time. Lower = less RAM, higher = a bit faster.
+    ingest_chunk_rows: int = 100_000
+    # Rows checked for duplicates when profiling (one 8-byte hash per row: 5M rows = ~80 MB).
+    profile_sample_rows: int = 5_000_000
+    # Network timeout (seconds) for downloads from free data sources.
+    download_timeout: int = 60
+    # Optional API keys may also be given here (THREATLENS_PHISHTANK_APP_KEY=... in backend/.env).
+    # Keys saved in the Settings page (local DB) take priority.
+    phishtank_app_key: str = ""
+    urlhaus_auth_key: str = ""
+
     def model_post_init(self, __context: object) -> None:
         # A relative data_dir (e.g. "data" in .env) is relative to backend/, not the shell's cwd.
         if not self.data_dir.is_absolute():

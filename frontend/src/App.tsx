@@ -3,12 +3,17 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { NAV_ITEMS } from "./lib/nav";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { DatasetDetailPage } from "./pages/DatasetDetailPage";
+import { DatasetsPage } from "./pages/DatasetsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
 
 // Real pages, by path. Every other sidebar item shows a "Coming in Phase N" card.
 const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/system": SystemPage,
+  "/datasets": DatasetsPage,
+  "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 
 export default function App() {
@@ -26,6 +31,7 @@ export default function App() {
             />
           );
         })}
+        <Route path="/datasets/:id" element={<DatasetDetailPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

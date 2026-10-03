@@ -11,6 +11,10 @@ sqlalchemy>=2.0,<3
 pydantic>=2.9,<3
 pydantic-settings>=2.6,<3
 
+# Data processing
+pandas>=2.2,<4      # tested with 3.0
+pyarrow>=17,<26     # tested with 25
+
 # Tests
 pytest>=8.3,<9
 httpx2>=2.13,<3   # used by FastAPI's TestClient (starlette 1.x prefers httpx2 over httpx)

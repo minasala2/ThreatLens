@@ -28,7 +28,7 @@ export interface NavItem {
 }
 
 /** The phase that has been built so far. Pages with phase <= this are real pages. */
-export const CURRENT_PHASE = 0;
+export const CURRENT_PHASE = 1;
 
 export const NAV_ITEMS: NavItem[] = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 8, description: "Live overview of alerts, incidents and detections." },
