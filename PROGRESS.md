@@ -8,7 +8,7 @@ Claude updates this file at the end of every phase. The student can read it at a
 |---|---|---|---|---|
 | 0 | Setup and App Shell | done | 2026-09-29 | pytest 8 passed; `npm run build` clean; GUI verified manually (Connected pill, demo job, refresh, cancel, sidebar, red pill on backend stop) |
 | 1 | Dataset Hub | done | 2026-10-04 | Rebuilt after audit (Copilot version had fake imports). pytest 63 passed; `npm run build` clean; live API acceptance checks; student GUI test passed 2026-10-04 (Tuesday upload 445,909 rows, folder 3,119,345 rows, OpenPhish 300, Tranco 50,000, built dataset 600 rows, survives restart). |
-| 2 | Cleaning Studio | not started | | |
+| 2 | Cleaning Studio | done | 2026-10-05 | Hackathon scope. pytest 91 passed; `npm run build` clean; full CIC-IDS2017 cleaned via API (~2 min, train 1,536,509 / test 658,513 / hold-out 36, all leakage checks green, re-run identical); URL recipe on dataset #6 (0 domain overlap). Student GUI test passed 2026-10-05 (all 10 steps + Phase 1 tabs on #2). Dataset #2 `v1-clean` (version id 14) is the version Phase 3 uses. |
 | 3 | Feature Engineering | not started | | |
 | 4 | Training Studio | not started | | |
 | 5 | Model Registry | not started | | |
@@ -37,7 +37,17 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 1: option A for API keys: a minimal Settings page (API keys only) storing keys in the `app_settings` table; `backend/.env` (`THREATLENS_PHISHTANK_APP_KEY`, `THREATLENS_URLHAUS_AUTH_KEY`) is a fallback. Keys are never returned by the API and are redacted from errors and job logs.
 - Phase 1: memory: 100k-row chunks, pyarrow system memory pool, no parquet read-ahead. Full CIC-IDS2017 folder (8 files, 1.2 GB, 3,119,345 rows): ingest+profile 78 s, server peak ~575 MB (was ~3 GB before the fix).
 - Phase 1: the profile reports duplicates twice: on all columns, and ignoring identifiers (Flow ID, IPs, ports, Timestamp). CIC Tuesday: 0.001% vs 12.6%. The second number is what a model sees.
+- 2026-10-04: Hackathon mode until Saturday: phases 2–8 in reduced scope, phases 9, 11, 12 paused, email model paused (URL scanner provides the phishing signal). Full BUILD_PLAN resumes after the hackathon.
 - Phase 1: requirements pins widened to `pandas>=2.2,<4` and `pyarrow>=17,<26` because the venv has pandas 3.0.6 / pyarrow 25.0.1 (Copilot's pins `<3`/`<20` did not match the installed versions).
+
+- Phase 2: split is temporal per ORIGINAL label x source file, not per target class. Per target class put all FTP-Patator and all Wednesday DoS types only in train (checked on real data).
+- Phase 2: CIC timestamps are day-first, 12-hour without AM/PM; hours 1-7 -> +12 h. Job fails if any time falls outside 08:00-18:00. All attack windows then match the published schedule.
+- Phase 2: the 36 Infiltration rows are set aside before any row-removing step (never dropped, never trained on) -> `holdout_scenario.parquet` for Phase 8.
+- Phase 2: dedup on feature columns only, before the split, keeping the earliest copy; conflicting duplicates (same features, different class) are all removed.
+- Phase 2: identifiers (Flow ID, Source/Destination IP, Source/Destination Port, Timestamp) stay in the cleaned files but are not features; Destination Port excluded (shortcut risk). 77 features.
+- Phase 2: 70/30 train/test, no validation split (Phase 4 can carve one from train). Sample cap postponed to Phase 4. Web Attack - Brute Force excluded.
+- Phase 2: tldextract runs offline (`suffix_list_urls=()`, `cache_dir=None`); a test blocks sockets to prove it.
+- Phase 2 (scenario check): victim 192.168.10.8 -> C2 205.174.165.73:444, 14:19-15:45. Between 14:00-16:00 the victim originated 75,899 flows to 781 IPs / 1,123 ports, max 1,012 ports in one minute (15:19); 75,863 labelled BENIGN, 36 Infiltration. All week the same host never exceeds 12 ports/minute, so a "many ports per source" rule fires only during the scenario.
 
 ## Known issues
 
@@ -49,6 +59,13 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 1: uploads keep a copy of the uploaded file in `backend/data/uploads/` (deleted with the dataset). For very large datasets use "Local path", which keeps no CSV copy.
 - Phase 1: URLhaus with a real key was not tested live (no key available); the parser is tested against the documented CSV format.
 - Phase 1: the Settings sidebar item still shows the "P9" badge because only the API-keys part exists yet.
+
+- Phase 2: PortScan shrinks from 158,930 to 1,850 rows: 76,265 rows are feature-identical to benign flows (dropped as conflicts) and the rest are repeats. Per-flow models will see few port-scan examples; Phase 7's rule-based detector covers it.
+- Phase 2: CIC labels the infiltration victim's internal scan (75,863 flows) as BENIGN, so those flows sit in the Benign train/test data (dataset label noise; report it).
+- Phase 2: benign test rows come from the same days as train (later in each day), not from unseen days. Report as a limitation.
+- Phase 2: the URL group split is not stratified (dataset #6: phishing 234/66, legitimate 186/114).
+- Phase 2: each cleaned CIC version is ~283 MB; there is no "delete version" button yet (deleting the dataset removes all versions). The determinism-check copy (v2-clean) of dataset #2 was deleted on 2026-10-05; only v1-clean remains.
+- Phase 2: skipped in hackathon mode: recipe editor/step toggles, preview endpoint, e-mail recipe, version compare, rows-removed chart, constant-column and negative-value steps.
 
 ## Experiment results (for the report)
 

@@ -19,15 +19,19 @@ from app.db import Base, utcnow
 DATASET_TYPES = ("network_flow", "phishing_url", "phishing_text", "unknown")
 
 # Allowed values for Dataset.status, in the order a dataset normally goes through them.
-DS_QUEUED, DS_INGESTING, DS_PROFILING, DS_READY, DS_FAILED, DS_CANCELLED = (
+DS_QUEUED, DS_INGESTING, DS_PROFILING, DS_CLEANING, DS_READY, DS_FAILED, DS_CANCELLED = (
     "queued",
     "ingesting",
     "profiling",
+    "cleaning",
     "ready",
     "failed",
     "cancelled",
 )
-DS_BUSY_STATUSES = {DS_QUEUED, DS_INGESTING, DS_PROFILING}
+DS_BUSY_STATUSES = {DS_QUEUED, DS_INGESTING, DS_PROFILING, DS_CLEANING}
+
+# Tag of the untouched copy made by the Dataset Hub. Cleaned versions are "v1-clean", "v2-clean", ...
+RAW_TAG = "v0-raw"
 
 
 class Dataset(Base):
@@ -57,6 +61,13 @@ class Dataset(Base):
         cascade="all, delete-orphan",
         order_by="DatasetVersion.id",
     )
+
+    @property
+    def raw_version(self) -> DatasetVersion | None:
+        """The v0-raw version. Profile, preview and row counts always describe the raw data,
+        even after the Cleaning Studio has added newer (cleaned) versions."""
+        raws = [v for v in self.versions if v.tag == RAW_TAG]
+        return raws[-1] if raws else None
 
 
 class DatasetVersion(Base):

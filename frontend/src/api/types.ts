@@ -31,7 +31,7 @@ export interface Job extends JobSummary {
 // ----- Dataset Hub (Phase 1) -----------------------------------------------------------------
 
 export type DatasetType = "network_flow" | "phishing_url" | "phishing_text" | "unknown";
-export type DatasetStatus = "queued" | "ingesting" | "profiling" | "ready" | "failed" | "cancelled";
+export type DatasetStatus = "queued" | "ingesting" | "profiling" | "cleaning" | "ready" | "failed" | "cancelled";
 
 export interface DatasetSummary {
   id: number;
@@ -56,6 +56,7 @@ export interface DatasetVersion {
   dataset_id: number;
   tag: string;
   parent_version_id: number | null;
+  recipe: Record<string, unknown> | null;
   split_strategy: string | null;
   seed: number | null;
   row_counts: Record<string, number>;
@@ -188,4 +189,120 @@ export function isActive(status: JobStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
 
-export const DATASET_BUSY: DatasetStatus[] = ["queued", "ingesting", "profiling"];
+export const DATASET_BUSY: DatasetStatus[] = ["queued", "ingesting", "profiling", "cleaning"];
+
+// ----- Cleaning Studio (Phase 2) -----
+
+export interface Recipe {
+  id: string;
+  name: string;
+  kind: DatasetType;
+  recommended: boolean;
+  split: { strategy: string; train_fraction: number };
+  seed: number;
+  label_map?: Record<string, string> | null;
+  identifier_columns?: string[] | null;
+  timestamp?: { column: string; day_first: boolean; pm_if_hour_below: number; valid_hours: number[] } | null;
+  labels?: string[] | null;
+}
+
+export interface CleaningStep {
+  step: string;
+  label: string;
+  rows_before: number;
+  removed: number;
+  rows_after: number;
+  holdout_rows?: number; // network only: hold-out (Infiltration) rows kept after this step
+  details: Record<string, unknown>;
+}
+
+export interface SplitRow {
+  class: string;
+  label?: string;
+  file?: string;
+  train: number;
+  test: number;
+  few_test_rows: boolean;
+}
+
+export interface LeakageCheck {
+  id: string;
+  name: string;
+  value: number;
+  passed: boolean;
+  explanation: string;
+}
+
+export interface ScenarioIp {
+  ip: string;
+  rows: number;
+  internal: boolean;
+}
+
+export interface ScenarioVictim {
+  ip: string;
+  files: string[];
+  flows_originated: number;
+  distinct_destination_ips: number;
+  distinct_destination_ports: number;
+  label_breakdown: Record<string, number>;
+  other_labels: Record<string, number>;
+  max_distinct_ports_in_one_minute: number;
+  busiest_minute: string | null;
+}
+
+export interface ScenarioCheck {
+  available: boolean;
+  reason?: string;
+  rows?: number;
+  time_first?: string;
+  time_last?: string;
+  source_ips?: ScenarioIp[];
+  destination_ips?: ScenarioIp[];
+  destination_ports?: Record<string, number>;
+  window?: string;
+  victims?: ScenarioVictim[];
+  non_finite_rows?: number;
+  identical_to_train_or_test_rows?: number;
+}
+
+export interface TimestampFileStats {
+  file: string;
+  formats: Record<string, number>;
+  shifted_to_pm: number;
+  rows: number;
+  first: string;
+  last: string;
+}
+
+export interface CleaningReport {
+  kind: DatasetType;
+  recipe_id: string;
+  finished_at: string;
+  steps: CleaningStep[];
+  row_counts: Record<string, number>;
+  columns: {
+    feature_columns: string[];
+    identifier_columns: string[];
+    helper_columns: string[];
+    label_column: string;
+    rename_map: Record<string, string>;
+    dropped_columns: string[];
+    note?: string;
+  };
+  labels?: { label: string; rows: number; target: string }[];
+  timestamps?: { rule: string; files: TimestampFileStats[] };
+  conflicts?: { feature_patterns: number; rows: number; by_label: Record<string, number> };
+  split: {
+    strategy: string;
+    train_fraction: number;
+    seed: number;
+    by_class: SplitRow[];
+    by_label: SplitRow[];
+    min_test_rows: number;
+    domains?: { train: number; test: number };
+  };
+  leakage: LeakageCheck[];
+  scenario?: ScenarioCheck;
+  warnings: string[];
+}

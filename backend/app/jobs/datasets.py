@@ -26,6 +26,7 @@ from app.models.dataset import (
     DS_INGESTING,
     DS_PROFILING,
     DS_READY,
+    RAW_TAG,
     Dataset,
     DatasetVersion,
 )
@@ -36,8 +37,6 @@ from app.services.phishing_builder import HOMEPAGE_BIAS_WARNING, OUTPUT_COLUMNS,
 from app.services.profile import profile_parquet
 from app.services.secrets import redact
 from app.services.sources import SOURCES, fetch_source
-
-RAW_TAG = "v0-raw"
 
 
 # ----- small helpers --------------------------------------------------------------------------
@@ -137,8 +136,11 @@ def _apply_detection(dataset_id: int, detection: dict[str, Any]) -> None:
 
 
 def _latest_version(session: Any, dataset_id: int) -> DatasetVersion | None:
+    """The newest *raw* version (cleaned versions have train/test files, not a raw file)."""
     return session.scalars(
-        select(DatasetVersion).where(DatasetVersion.dataset_id == dataset_id).order_by(DatasetVersion.id.desc())
+        select(DatasetVersion)
+        .where(DatasetVersion.dataset_id == dataset_id, DatasetVersion.tag == RAW_TAG)
+        .order_by(DatasetVersion.id.desc())
     ).first()
 
 

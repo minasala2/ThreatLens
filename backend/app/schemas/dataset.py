@@ -16,6 +16,7 @@ class DatasetVersionOut(BaseModel):
     dataset_id: int
     tag: str
     parent_version_id: int | None
+    recipe: dict[str, Any] | None = None
     split_strategy: str | None
     seed: int | None
     row_counts: dict[str, int]

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { Layout } from "./components/Layout";
 import { NAV_ITEMS } from "./lib/nav";
+import { CleaningPage } from "./pages/CleaningPage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
@@ -13,6 +14,7 @@ import { SystemPage } from "./pages/SystemPage";
 const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/system": SystemPage,
   "/datasets": DatasetsPage,
+  "/cleaning": CleaningPage,
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 

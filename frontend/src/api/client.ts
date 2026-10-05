@@ -13,6 +13,7 @@ import type {
   JobSummary,
   Preset,
   Preview,
+  Recipe,
   Started,
   UploadInit,
 } from "./types";
@@ -98,6 +99,11 @@ export const api = {
     seed?: number;
     name?: string;
   }) => post<Started>("/datasets/build-phishing-urls", body),
+
+  // ----- Cleaning Studio -----
+  listRecipes: (datasetId: number) => request<Recipe[]>(`/cleaning/recipes?dataset_id=${datasetId}`),
+  runCleaning: (datasetId: number, recipeId: string) =>
+    post<Started>("/cleaning/run", { dataset_id: datasetId, recipe_id: recipeId }),
 
   // ----- Chunked upload (see lib/upload.ts) -----
   uploadInit: (filename: string, size_bytes: number) =>

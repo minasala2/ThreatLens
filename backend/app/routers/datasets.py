@@ -45,12 +45,12 @@ def _get_or_404(session: Session, dataset_id: int) -> Dataset:
     return ds
 
 
-def _latest(ds: Dataset) -> DatasetVersion | None:
-    return ds.versions[-1] if ds.versions else None
+def _raw(ds: Dataset) -> DatasetVersion | None:
+    return ds.raw_version
 
 
 def _summary_fields(ds: Dataset) -> dict[str, Any]:
-    latest = _latest(ds)
+    latest = _raw(ds)
     return {
         "rows": latest.row_counts.get("raw") if latest else None,
         "size_bytes": latest.size_bytes if latest else None,
@@ -59,7 +59,7 @@ def _summary_fields(ds: Dataset) -> dict[str, Any]:
 
 
 def _to_out(ds: Dataset) -> DatasetOut:
-    latest = _latest(ds)
+    latest = _raw(ds)
     return DatasetOut.model_validate(
         {
             **{c.name: getattr(ds, c.name) for c in Dataset.__table__.columns},
@@ -126,7 +126,7 @@ def get_dataset(dataset_id: int, session: Session = Depends(get_session)) -> Dat
 @router.get("/{dataset_id}/profile")
 def get_profile(dataset_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
     ds = _get_or_404(session, dataset_id)
-    latest = _latest(ds)
+    latest = _raw(ds)
     if latest is None or latest.profile is None:
         raise HTTPException(status_code=409, detail="This dataset has not been profiled yet.")
     return {"version_id": latest.id, "tag": latest.tag, "label_column": ds.label_column, **latest.profile}
@@ -140,7 +140,7 @@ def get_preview(
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     ds = _get_or_404(session, dataset_id)
-    latest = _latest(ds)
+    latest = _raw(ds)
     if latest is None:
         raise HTTPException(status_code=409, detail="This dataset has no data yet.")
     return read_preview(Path(latest.paths["raw"]), offset, limit)
@@ -151,7 +151,7 @@ def get_preview(
 def update_dataset(dataset_id: int, changes: DatasetPatch, session: Session = Depends(get_session)) -> DatasetOut:
     ds = _get_or_404(session, dataset_id)
     data = changes.model_dump(exclude_unset=True)
-    latest = _latest(ds)
+    latest = _raw(ds)
     if "label_column" in data and data["label_column"] is not None:
         if latest is None or data["label_column"] not in latest.columns:
             raise HTTPException(status_code=400, detail=f"Column '{data['label_column']}' does not exist in this dataset.")

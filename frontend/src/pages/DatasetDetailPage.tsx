@@ -157,7 +157,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
 const pct = (x: number) => `${(100 * x).toFixed(2)}%`;
 
 function OverviewTab({ ds, p }: { ds: DatasetDetail; p: DatasetProfile }) {
-  const report = ds.versions[0]?.report ?? {};
+  const report = ds.versions.find((v) => v.tag === "v0-raw")?.report ?? {}; // ingest notes, not a cleaning report
   const warnings = [
     ...((report.warnings as string[] | undefined) ?? []),
     ...((ds.provenance.warnings as string[] | undefined) ?? []),
@@ -316,9 +316,15 @@ function ProvenanceTab({ ds }: { ds: DatasetDetail }) {
           ds.versions.map((v) => (
             <div key={v.id} className="mb-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
               <p>
-                <strong>{v.tag}</strong> · {formatNumber(v.row_counts.raw)} rows · {formatBytes(v.size_bytes)} · created {formatDateTime(v.created_at)}
+                <strong>{v.tag}</strong> ·{" "}
+                {Object.entries(v.row_counts).map(([k, n]) => `${formatNumber(n)} ${k}`).join(" · ")} rows · {formatBytes(v.size_bytes)} · created {formatDateTime(v.created_at)}
               </p>
-              {v.report && <KeyValues data={v.report} />}
+              {v.tag === "v0-raw" && v.report && <KeyValues data={v.report} />}
+              {v.tag !== "v0-raw" && (
+                <Link to={`/cleaning?dataset=${ds.id}&version=${v.id}`} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+                  Open the cleaning report
+                </Link>
+              )}
             </div>
           ))
         )}

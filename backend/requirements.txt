@@ -14,6 +14,7 @@ pydantic-settings>=2.6,<3
 # Data processing
 pandas>=2.2,<4      # tested with 3.0
 pyarrow>=17,<26     # tested with 25
+tldextract>=5.3,<6  # registered domain for the URL group split (bundled suffix list, offline)
 
 # Tests
 pytest>=8.3,<9
