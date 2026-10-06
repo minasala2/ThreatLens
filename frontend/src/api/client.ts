@@ -8,6 +8,10 @@ import type {
   DatasetPatch,
   DatasetProfile,
   DatasetSummary,
+  FeatureSet,
+  FeatureSetStarted,
+  FeatureSetSummary,
+  FeatureSource,
   Health,
   Job,
   JobSummary,
@@ -104,6 +108,16 @@ export const api = {
   listRecipes: (datasetId: number) => request<Recipe[]>(`/cleaning/recipes?dataset_id=${datasetId}`),
   runCleaning: (datasetId: number, recipeId: string) =>
     post<Started>("/cleaning/run", { dataset_id: datasetId, recipe_id: recipeId }),
+
+  // ----- Features -----
+  listFeatureSources: () => request<FeatureSource[]>("/feature-sets/sources"),
+  listFeatureSets: () => request<FeatureSetSummary[]>("/feature-sets"),
+  getFeatureSet: (id: number) => request<FeatureSet>(`/feature-sets/${id}`, {}, 30_000),
+  startFeatureSet: (versionId: number, extraTestDatasetId?: number | null) =>
+    post<FeatureSetStarted>("/feature-sets", {
+      version_id: versionId,
+      extra_test_dataset_id: extraTestDatasetId ?? null,
+    }),
 
   // ----- Chunked upload (see lib/upload.ts) -----
   uploadInit: (filename: string, size_bytes: number) =>

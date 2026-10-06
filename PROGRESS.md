@@ -9,7 +9,7 @@ Claude updates this file at the end of every phase. The student can read it at a
 | 0 | Setup and App Shell | done | 2026-09-29 | pytest 8 passed; `npm run build` clean; GUI verified manually (Connected pill, demo job, refresh, cancel, sidebar, red pill on backend stop) |
 | 1 | Dataset Hub | done | 2026-10-04 | Rebuilt after audit (Copilot version had fake imports). pytest 63 passed; `npm run build` clean; live API acceptance checks; student GUI test passed 2026-10-04 (Tuesday upload 445,909 rows, folder 3,119,345 rows, OpenPhish 300, Tranco 50,000, built dataset 600 rows, survives restart). |
 | 2 | Cleaning Studio | done | 2026-10-05 | Hackathon scope. pytest 91 passed; `npm run build` clean; full CIC-IDS2017 cleaned via API (~2 min, train 1,536,509 / test 658,513 / hold-out 36, all leakage checks green, re-run identical); URL recipe on dataset #6 (0 domain overlap). Student GUI test passed 2026-10-05 (all 10 steps + Phase 1 tabs on #2). Dataset #2 `v1-clean` (version id 14) is the version Phase 3 uses. |
-| 3 | Feature Engineering | not started | | |
+| 3 | Feature Engineering | done | 2026-10-06 | Hackathon scope. pytest 134 passed; `npm run build` clean. Network fs1 (feature set #1) on #2 v1-clean: 60 of 77 features, 60 s. PhiUSIIL #14 cleaned to v1-clean (version 17, hostname only, 27 s); URL fs1 (feature set #2): 12 features + OpenPhish extra test (183 hosts), 34 s. Student GUI test passed 2026-10-06 (all 8 steps + Datasets page). Determinism rebuild (fs2) matched fs1 exactly and was deleted. Phase 4 uses feature sets #1 (network) and #2 (URL). |
 | 4 | Training Studio | not started | | |
 | 5 | Model Registry | not started | | |
 | 6 | Phishing Scanner | not started | | |
@@ -49,6 +49,17 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 2: tldextract runs offline (`suffix_list_urls=()`, `cache_dir=None`); a test blocks sockets to prove it.
 - Phase 2 (scenario check): victim 192.168.10.8 -> C2 205.174.165.73:444, 14:19-15:45. Between 14:00-16:00 the victim originated 75,899 flows to 781 IPs / 1,123 ports, max 1,012 ports in one minute (15:19); 75,863 labelled BENIGN, 36 Infiltration. All week the same host never exceeds 12 ports/minute, so a "many ports per source" rule fires only during the scenario.
 
+- Phase 3: network features = the 77 v1-clean feature columns minus 17 decided on TRAIN only: 8 constant, 4 near-constant (one value in >= 99.9 % of rows: Fwd URG Flags, CWE Flag Count 22 rows; RST Flag Count, ECE Flag Count 417 rows; all Benign), 5 exact copies (Subflow Fwd/Bwd Packets, Avg Fwd/Bwd Segment Size, Fwd PSH Flags). When copies tie, the Appendix E.3 name is kept (SYN Flag Count, not Fwd PSH Flags). 60 features, no scaling.
+- Phase 3: Phase 4 models are RandomForest (main) + XGBoost (comparison): trees need no scaling, XGBoost is already in the fixed stack (LightGBM is not), class weights for the tiny PortScan/BruteForce classes.
+- Phase 3: no live-compatible network set and no toggle (student decision: live PCAP is cut in hackathon mode). Future work: a 43-feature E.3 subset (E.3 minus RST Flag Count) for Phase 7 PCAP.
+- Phase 3: PhiUSIIL (#14, UCI 967, CC BY 4.0) uses its own recipe `phiusiil-url-host`: reads ONLY `URL` and `label` (URLSimilarityIndex = 100 for every legitimate URL is a label leak), explicit label map 1 = legitimate / 0 = phishing (any other value fails the job), keeps the hostname only (scheme, one leading `www.`, path, query, port removed; international letters -> punycode), dedup and conflicts by host (58 conflicting hosts). Tranco not used for training.
+- Phase 3: shortcut check on PhiUSIIL (saved in the cleaning report). Before: legitimate 100 % https / 100 % www / 0 % path / 0 % query / median 27; phishing 48.7 % / 41.4 % / 27.2 % / 6.0 % / 34. After (hostname only): all 0 % for both, median host length 15 vs 20. Best single signal afterwards: has a subdomain (0.74-0.76 balanced accuracy).
+- Phase 3: URL split = domain groups split separately per class with a "fill" rule (a group that does not fit is skipped, filling continues). Plain group split gave 40.3 % vs 34.2 % phishing in train/test; now 38.5 % / 38.5 %. Phase 2's `group_split` is unchanged so older versions stay reproducible.
+- Phase 3: URL features (hostname only, extractor `host-v1`): host_length, num_dots, num_hyphens, num_digits, digit_ratio, subdomain_count, has_ip_host, tld_risk, host_entropy, longest_label_length, suspicious_keyword_count, is_punycode (+ parse_error, dropped as constant on train). Only CONSTANT columns are dropped for URLs: rare flags like has_ip_host/is_punycode are deliberate phishing signs, not noise.
+- Phase 3: tld_risk = smoothed phishing share per suffix (m = 10) fitted on train only; training rows get 5-fold out-of-fold values (folds by registered domain, crc32), test/extra test/scanner use the stored full-train table, unseen suffix -> prior (0.38).
+- Phase 3: subdomain_count is kept (student decision); the limitation is recorded in the feature set; Phase 4 must train with and without it (`config.ablations.without_subdomain_count`).
+- Phase 3: OpenPhish (#5) is the extra test set: 300 URLs -> 262 unique hosts -> 79 removed (registered domain in PhiUSIIL train) -> 183, phishing-only, so recall only.
+
 ## Known issues
 
 <!-- Claude: list open bugs or limitations with the phase they belong to. -->
@@ -66,6 +77,12 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 2: the URL group split is not stratified (dataset #6: phishing 234/66, legitimate 186/114).
 - Phase 2: each cleaned CIC version is ~283 MB; there is no "delete version" button yet (deleting the dataset removes all versions). The determinism-check copy (v2-clean) of dataset #2 was deleted on 2026-10-05; only v1-clean remains.
 - Phase 2: skipped in hackathon mode: recipe editor/step toggles, preview endpoint, e-mail recipe, version compare, rows-removed chart, constant-column and negative-value steps.
+
+- Phase 3: PhiUSIIL legitimate URLs are homepages of registered domains, so after stripping `www.` only 2.9 % have a subdomain vs 50.2 % of phishing (free hosting: web.app, firebaseapp.com, repl.co, weeblysite.com). Real legitimate subdomains (mail.google.com) may be flagged. Report as a limitation; Phase 4 measures the effect with/without subdomain_count.
+- Phase 3: the OpenPhish extra test set has only 183 hosts and no legitimate URLs, so its recall is indicative only.
+- Phase 3: suspicious_keyword_count also counts a brand inside the real registered domain (paypal.com scores 1); the model learns how much that matters from data.
+- Phase 3: fixed a Phase 2 bug found by a new test: deleting a dataset that had a cleaned version failed (HTTP 500, foreign key v1-clean -> v0-raw). The versions are now unlinked before deletion.
+- Phase 3: skipped in hackathon mode: MI ranking, correlation pruning (|r| > 0.98), histogram/heatmap explorer, live-compatible toggle, e-mail text features, WHOIS domain age. There is no "delete feature set" button.
 
 ## Experiment results (for the report)
 

@@ -183,6 +183,11 @@ def delete_dataset(dataset_id: int, session: Session = Depends(get_session)) -> 
     upload_id = (ds.provenance or {}).get("upload_id")
     if upload_id:
         delete_upload(upload_id)
+    # A cleaned version points at its parent (v0-raw). SQLAlchemy may delete the parent first,
+    # which the foreign key refuses, so unlink the versions before deleting them.
+    for version in ds.versions:
+        version.parent_version_id = None
+    session.flush()
     session.delete(ds)
     session.commit()
 

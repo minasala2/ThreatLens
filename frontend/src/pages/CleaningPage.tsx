@@ -20,6 +20,8 @@ const SPLIT_TEXT: Record<string, string> = {
   temporal_per_label_file:
     "Temporal per original label × file: inside every attack type (and each day's benign traffic), the earliest rows are train and the latest are test.",
   group_by_domain: "Grouped by registered domain: no domain appears in both train and test.",
+  group_by_domain_per_class:
+    "Grouped by registered domain, separately per class (keeps the phishing share equal in train and test): no domain appears in both.",
 };
 
 /**
@@ -178,8 +180,25 @@ export function CleaningPage() {
   );
 }
 
-/** Read-only label mapping and identifier list of a network recipe (hackathon: no editor). */
+/** Read-only label mapping and identifier list of a recipe (hackathon: no editor). */
 function RecipeDetails({ recipe }: { recipe: Recipe }) {
+  if (recipe.kind === "phishing_url") {
+    return (
+      <details className="card mb-6">
+        <summary className="cursor-pointer text-sm font-semibold">Recipe details: label mapping and inputs</summary>
+        <p className="mt-3 text-sm">
+          <span className="text-slate-500">Label mapping (explicit, never guessed): </span>
+          {Object.entries(recipe.label_map ?? {}).map(([raw, target]) => `${raw} → ${target}`).join(", ")}
+        </p>
+        <p className="mt-1 text-sm">
+          <span className="text-slate-500">Reads only: </span>the URL and label columns. Precomputed columns (e.g. URLSimilarityIndex, a label leak) are never loaded.
+        </p>
+        <p className="mt-1 text-sm">
+          <span className="text-slate-500">Keeps: </span>the hostname only (scheme, a leading “www.”, path, query and port removed), then removes duplicate and conflicting hosts.
+        </p>
+      </details>
+    );
+  }
   const groups = new Map<string, string[]>();
   for (const [label, target] of Object.entries(recipe.label_map ?? {})) {
     groups.set(target, [...(groups.get(target) ?? []), label]);

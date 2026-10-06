@@ -28,7 +28,8 @@ def _get_or_404(session: Session, dataset_id: int) -> Dataset:
 def list_recipes(dataset_id: int = Query(...), session: Session = Depends(get_session)) -> list[dict[str, Any]]:
     """Recipes that fit this dataset's type; the one made for its preset is marked recommended."""
     ds = _get_or_404(session, dataset_id)
-    return [{**r, "recommended": ds.preset in r["dataset_presets"]} for r in recipes_for(ds.type, ds.preset)]
+    raw = ds.raw_version
+    return recipes_for(ds.type, ds.preset, raw.columns if raw is not None else None)
 
 
 @router.post("/run", response_model=StartedOut, status_code=201)

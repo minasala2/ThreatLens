@@ -304,5 +304,108 @@ export interface CleaningReport {
   };
   leakage: LeakageCheck[];
   scenario?: ScenarioCheck;
+  // Host-only URL recipes (PhiUSIIL): per-class signals on the raw URLs and on the cleaned hosts.
+  shortcut_check?: { before: ShortcutRow[]; after: ShortcutRow[] };
+  label_map?: Record<string, string>;
   warnings: string[];
+}
+
+export interface ShortcutRow {
+  class: string;
+  rows: number;
+  pct_path: number;
+  pct_query: number;
+  pct_https: number;
+  pct_www: number;
+  median_length: number;
+}
+
+// ----- Features (Phase 3) -----
+export type FeatureTask = "network" | "phishing_url" | "phishing_text";
+
+export interface FeatureSource {
+  version_id: number;
+  version_tag: string;
+  dataset_id: number;
+  dataset_name: string;
+  dataset_type: DatasetType;
+  task: FeatureTask;
+  row_counts: Record<string, number>;
+  created_at: string;
+  feature_sets: number;
+}
+
+export interface FeatureSetStarted {
+  version_id: number;
+  job_id: number;
+}
+
+export interface FeatureSetSummary {
+  id: number;
+  tag: string;
+  task: FeatureTask;
+  dataset_version_id: number;
+  version_tag: string;
+  dataset_id: number;
+  dataset_name: string;
+  n_features: number;
+  live_compatible: boolean;
+  job_id: number | null;
+  created_at: string;
+}
+
+export interface ExcludedFeature {
+  feature: string;
+  reason: "constant" | "near_constant" | "duplicate" | "identifier";
+  detail: string;
+}
+
+export interface ClassStat {
+  rows: number;
+  mean: number;
+  median: number;
+  pct_nonzero: number;
+}
+
+export interface FeatureStat {
+  feature: string;
+  by_class: Record<string, ClassStat>;
+  best_single_threshold?: number; // URL only: balanced accuracy of the best one-feature rule
+}
+
+export interface FeatureSetReport {
+  kind: FeatureTask;
+  finished_at: string;
+  rows: Record<string, number>;
+  rows_by_class?: Record<string, Record<string, number>>;
+  n_candidates: number;
+  n_features: number;
+  excluded: ExcludedFeature[];
+  classes: string[];
+  stats: FeatureStat[];
+  checks: LeakageCheck[];
+  warnings: string[];
+  tld_top?: { tld: string; train_rows: number; risk: number }[];
+  extra_test?: {
+    dataset_id: number;
+    name: string;
+    steps: Record<string, number>;
+    classes: string[];
+    metric: string;
+  } | null;
+}
+
+export interface FeatureSet extends FeatureSetSummary {
+  feature_names: string[];
+  config: Record<string, unknown> & {
+    fitted_on?: string;
+    scaling?: string;
+    planned_models?: string[];
+    descriptions?: Record<string, string>;
+    tld_risk?: { prior: number; smoothing: number; folds: number; encoding: string };
+    live_compatible?: string;
+    near_constant_share?: number;
+  };
+  report: FeatureSetReport;
+  paths: Record<string, string>;
 }

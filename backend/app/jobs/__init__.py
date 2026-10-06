@@ -4,6 +4,7 @@ from app.config import get_settings
 from app.jobs.cleaning import clean_dataset
 from app.jobs.datasets import build_phishing_urls, import_source, ingest_dataset, profile_dataset
 from app.jobs.demo import run_demo_job
+from app.jobs.features import build_feature_set
 from app.jobs.runner import JobCancelled, JobContext, JobRunner
 
 runner = JobRunner(max_workers=get_settings().job_workers)
@@ -15,5 +16,6 @@ runner.register("profile_dataset", profile_dataset)
 runner.register("import_source", import_source)
 runner.register("build_phishing_urls", build_phishing_urls)
 runner.register("clean_dataset", clean_dataset)
+runner.register("build_feature_set", build_feature_set)
 
 __all__ = ["JobCancelled", "JobContext", "JobRunner", "runner"]

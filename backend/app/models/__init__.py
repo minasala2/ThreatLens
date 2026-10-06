@@ -2,6 +2,7 @@
 
 from app.models.app_setting import AppSetting
 from app.models.dataset import Dataset, DatasetVersion
+from app.models.feature_set import FeatureSet
 from app.models.job import Job
 
-__all__ = ["AppSetting", "Dataset", "DatasetVersion", "Job"]
+__all__ = ["AppSetting", "Dataset", "DatasetVersion", "FeatureSet", "Job"]

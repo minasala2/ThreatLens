@@ -43,9 +43,9 @@ from app.services.cleaning.network import (
 )
 from app.services.cleaning.recipes import EXCLUDE, HOLDOUT, NETWORK_CLASSES, RECIPES
 from app.services.cleaning.scenario import scenario_check
-from app.services.cleaning.split import group_split, temporal_split
+from app.services.cleaning.split import class_group_split, group_split, temporal_split
 from app.services.cleaning.timestamps import outside_hours, parse_timestamps
-from app.services.cleaning.urls import clean_urls
+from app.services.cleaning.urls import clean_hosts, clean_urls, map_label_values, shortcut_table
 from app.services.ingest import open_parquet
 
 MIN_TEST_ROWS = 10  # fewer test rows than this and per-class metrics are mostly noise
@@ -473,15 +473,30 @@ def _clean_urls(ctx: JobContext, raw_path: Path, recipe: dict[str, Any],
     missing = [c for c in needed if c not in columns]
     if missing:
         raise ValueError(f"This dataset has no {missing} column(s), so the URL recipe does not fit.")
-    raw = pd.read_parquet(raw_path)
+    host_only = bool(recipe.get("host_only"))
+    # Host-only recipes read ONLY the URL and label columns: precomputed columns such as
+    # PhiUSIIL's URLSimilarityIndex leak the label, so they never even enter memory.
+    raw = pd.read_parquet(raw_path, columns=needed if host_only else None)
     ctx.update(progress=10, message="Normalising and validating URLs")
-    clean, steps = clean_urls(raw, recipe)
+    if host_only:
+        before = shortcut_table(raw[recipe["url_column"]],
+                                map_label_values(raw[recipe["label_column"]], recipe["label_map"]), host_only=False)
+        clean, steps = clean_hosts(raw, recipe)
+        key = "host"
+    else:
+        clean, steps = clean_urls(raw, recipe)
+        key = "url"
     if clean.empty:
         raise ValueError("No valid URLs are left after cleaning.")
-    is_train = group_split(clean["_domain"], recipe["split"]["train_fraction"], recipe["seed"])
+    train_fraction = recipe["split"]["train_fraction"]
+    if recipe["split"]["strategy"] == "group_by_domain_per_class":
+        is_train = class_group_split(clean["_domain"], clean["label"], train_fraction, recipe["seed"])
+        split_text = "Split grouped by registered domain, separately per class"
+    else:
+        is_train = group_split(clean["_domain"], train_fraction, recipe["seed"])
+        split_text = "Split grouped by registered domain"
     train, test = clean[is_train], clean[~is_train]
-    steps.append({"step": "split", "label": f"Split grouped by registered domain "
-                  f"({recipe['split']['train_fraction']:.0%} train, seed {recipe['seed']})",
+    steps.append({"step": "split", "label": f"{split_text} ({train_fraction:.0%} train, seed {recipe['seed']})",
                   "rows_before": len(clean), "removed": 0, "rows_after": len(clean), "details": {}})
 
     files = {"train": out_dir / "train.parquet", "test": out_dir / "test.parquet"}
@@ -499,20 +514,25 @@ def _clean_urls(ctx: JobContext, raw_path: Path, recipe: dict[str, Any],
         leakage.check("domain_overlap", "Registered domains in both train and test",
                       leakage.domain_overlap(train["_domain"], test["_domain"]),
                       "A domain seen in training must not appear in the test set."),
-        leakage.check("train_test_duplicates", "Identical URLs in train and test",
-                      int(test["url"].isin(set(train["url"])).sum()), "The same URL must not be on both sides."),
+        leakage.check("train_test_duplicates", f"Identical {'hosts' if host_only else 'URLs'} in train and test",
+                      int(test[key].isin(set(train[key])).sum()), "The same example must not be on both sides."),
     ]
     report = {
         "kind": "phishing_url",
         "steps": steps,
         "row_counts": {"train": int(len(train)), "test": int(len(test))},
-        "columns": {"feature_columns": ["url"], "identifier_columns": [], "helper_columns": ["_domain"],
-                    "label_column": "label", "rename_map": {}, "dropped_columns": []},
-        "split": {"strategy": recipe["split"]["strategy"], "train_fraction": recipe["split"]["train_fraction"],
+        "columns": {"feature_columns": [key], "identifier_columns": [],
+                    "helper_columns": ["_domain", "url_raw"] if host_only else ["_domain"],
+                    "label_column": "label", "rename_map": {}, "dropped_columns": [c for c in columns if c not in needed]
+                    if host_only else []},
+        "split": {"strategy": recipe["split"]["strategy"], "train_fraction": train_fraction,
                   "seed": recipe["seed"], "by_class": by_class, "by_label": [], "min_test_rows": MIN_TEST_ROWS,
                   "domains": {"train": int(train["_domain"].nunique()), "test": int(test["_domain"].nunique())}},
         "leakage": leak,
         "warnings": warnings,
     }
+    if host_only:
+        report["shortcut_check"] = {"before": before,
+                                    "after": shortcut_table(clean["host"], clean["label"], host_only=True)}
+        report["label_map"] = recipe["label_map"]
     return files, report
-

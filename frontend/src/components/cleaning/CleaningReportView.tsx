@@ -1,12 +1,12 @@
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { CleaningReport, CleaningStep, LeakageCheck, ScenarioCheck, SplitRow } from "../../api/types";
+import type { CleaningReport, CleaningStep, LeakageCheck, ScenarioCheck, ShortcutRow, SplitRow } from "../../api/types";
 import { formatDateTime, formatNumber } from "../../lib/format";
 
-const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
-const td = "px-3 py-1.5 align-top";
-const num = `${td} text-right tabular-nums`;
+export const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
+export const td = "px-3 py-1.5 align-top";
+export const num = `${td} text-right tabular-nums`;
 
 /** Everything the cleaning job reported, in the order a reader needs it. */
 export function CleaningReportView({ report }: { report: CleaningReport }) {
@@ -34,6 +34,7 @@ export function CleaningReportView({ report }: { report: CleaningReport }) {
           </details>
         )}
       </Section>
+      {report.shortcut_check && <ShortcutSection check={report.shortcut_check} />}
       {report.scenario && <ScenarioSection scenario={report.scenario} />}
       {report.timestamps && (
         <Section title="Timestamps per file" help={`Rule: ${report.timestamps.rule}.`}>
@@ -101,7 +102,7 @@ function Summary({ report }: { report: CleaningReport }) {
   );
 }
 
-function LeakageBadge({ check }: { check: LeakageCheck }) {
+export function LeakageBadge({ check }: { check: LeakageCheck }) {
   const Icon = check.passed ? CheckCircle2 : XCircle;
   const colours = check.passed
     ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
@@ -114,7 +115,7 @@ function LeakageBadge({ check }: { check: LeakageCheck }) {
   );
 }
 
-function Warnings({ warnings }: { warnings: string[] }) {
+export function Warnings({ warnings }: { warnings: string[] }) {
   return (
     <section className="card border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
@@ -129,7 +130,7 @@ function Warnings({ warnings }: { warnings: string[] }) {
   );
 }
 
-function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
+export function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
   return (
     <section className="card">
       <h2 className="text-lg font-semibold">{title}</h2>
@@ -139,7 +140,7 @@ function Section({ title, help, children }: { title: string; help?: string; chil
   );
 }
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -313,6 +314,35 @@ function ColumnsSection({ report }: { report: CleaningReport }) {
         <dd>{renamed.length ? renamed.map(([a, b]) => `“${a}” → “${b}”`).join(", ") : "nothing renamed in this step"}</dd>
       </dl>
       {c.note && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{c.note}</p>}
+    </Section>
+  );
+}
+
+/** Per-class URL signals before and after keeping only the host: no simple signal may separate the classes. */
+function ShortcutSection({ check }: { check: { before: ShortcutRow[]; after: ShortcutRow[] } }) {
+  const rows = [
+    ...check.before.map((r) => ({ ...r, when: "Before (raw URL)" })),
+    ...check.after.map((r) => ({ ...r, when: "After (hostname only)" })),
+  ];
+  return (
+    <Section
+      title="Shortcut check"
+      help="In PhiUSIIL every legitimate URL is an https://www. homepage, so path, query, https and www would 'detect' phishing by how the data was collected. After keeping only the hostname they are 0 for both classes. Length is the URL length before and the host length after."
+    >
+      <Table head={["", "Class", "Rows", "% path", "% query", "% https", "% www", "Median length"]}>
+        {rows.map((r) => (
+          <tr key={r.when + r.class}>
+            <td className={`${td} text-xs text-slate-500`}>{r.when}</td>
+            <td className={td}>{r.class}</td>
+            <td className={num}>{formatNumber(r.rows)}</td>
+            <td className={num}>{r.pct_path}</td>
+            <td className={num}>{r.pct_query}</td>
+            <td className={num}>{r.pct_https}</td>
+            <td className={num}>{r.pct_www}</td>
+            <td className={num}>{r.median_length}</td>
+          </tr>
+        ))}
+      </Table>
     </Section>
   );
 }
