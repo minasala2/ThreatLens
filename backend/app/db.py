@@ -49,6 +49,24 @@ def init_db() -> None:
     from app import models  # noqa: F401  (import needed for its side effect)
 
     Base.metadata.create_all(engine)
+    add_missing_columns()
+
+
+# Columns added after a table already existed. create_all() never alters an existing table, so
+# each one is added here with ALTER TABLE (SQLite supports ADD COLUMN). Old rows get the default.
+ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "scan_results": {"final_verdict": "VARCHAR(40)", "final_basis": "VARCHAR(10)", "reputation": "JSON"},
+    "alerts": {"hit_count": "INTEGER NOT NULL DEFAULT 1", "first_seen": "DATETIME", "last_seen": "DATETIME"},
+}
+
+
+def add_missing_columns() -> None:
+    with engine.begin() as conn:
+        for table, columns in ADDED_COLUMNS.items():
+            existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+            for name, ddl in columns.items():
+                if existing and name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
 def check_db() -> str:

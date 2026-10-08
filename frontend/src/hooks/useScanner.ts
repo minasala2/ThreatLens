@@ -16,3 +16,12 @@ export function useScanUrl() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["scan-history"] }),
   });
 }
+
+/** Demo reset: deletes every scan and alert (never models or datasets). Needs "DELETE". */
+export function useResetScans() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (confirm: string) => api.resetScans(confirm),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["scan-history"] }),
+  });
+}

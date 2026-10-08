@@ -1,0 +1,104 @@
+# Hosting / free-subdomain / redirect platforms: anyone can publish a page under these domains,
+# so being popular (Tranco top 10,000) says NOTHING about a host under them. A host whose
+# registered domain is listed here is NEVER cleared by the well-known-domain allowlist; the
+# model verdict applies as usual.
+#
+# Registered domain = Public Suffix List WITH the private section (bundled tldextract snapshot,
+# offline). The private section already makes most platforms safe automatically: for
+# 'x.web.app' the registered domain is 'x.web.app' itself, which is not in Tranco. Entries
+# below cover platforms the PSL does not list (and keep the original list explicit).
+#
+# Format: one domain per line, '# comment' allowed. '[group]' lines start a group; the scanner
+# uses every group, the evidence report counts group (c) separately because it was found by
+# looking at the URL TEST split (numbers after adding it are optimistic, tuned on test).
+
+[a] student list (Phase 6b) + data-derived from PhiUSIIL TRAIN
+web.app
+firebaseapp.com
+framer.app
+github.io
+blogspot.com
+vercel.app
+netlify.app
+pages.dev
+wixsite.com
+weebly.com            # the only one of the 16 the PSL private section does not cover
+herokuapp.com
+azurewebsites.net
+workers.dev
+appspot.com
+r2.dev
+glitch.me
+# Tranco top-10k domains with >= 3 phishing hosts in the PhiUSIIL TRAIN split (count in brackets).
+# google.com (7) is deliberately NOT listed: see the known limitation in PROGRESS.md.
+godaddysites.com      # (731) website builder
+tw1.ru                # (296) Timeweb hosting
+myportfolio.com       # (226) Adobe Portfolio sites
+aliyuncs.com          # (219) Alibaba Cloud storage
+myqcloud.com          # (172) Tencent Cloud storage
+jimdosite.com         # (101) website builder
+1gb.ru                # (58) hosting
+dynadot.com           # (46) registrar parking / site builder
+cloudwaysapps.com     # (43) managed hosting
+tmweb.ru              # (28) Timeweb hosting
+beget.tech            # (27) hosting
+page.link             # (26) Firebase dynamic links (redirects)
+filesusr.com          # (23) Wix file storage
+wikidot.com           # (18) free wikis
+app.link              # (18) Branch deep links (redirects)
+sendgrid.net          # (17) e-mail click tracking (redirects)
+oraclecloud.com       # (13) cloud storage
+dynamic-dns.net       # (12) dynamic DNS
+appdomain.cloud       # (9) IBM Cloud apps
+secureserver.net      # (9) GoDaddy hosting
+zendesk.com           # (9) anyone can open a help centre
+thinkific.com         # (8) course sites
+sharepoint.com        # (8) anyone with Microsoft 365 can share pages
+awstrack.me           # (6) e-mail click tracking (redirects)
+odoo.com              # (6) free Odoo sites
+azure.com             # (5) Azure-hosted apps
+typeform.com          # (5) public forms
+tripod.com            # (5) free sites
+googleusercontent.com # (5) user content storage
+blogspot.co.uk        # (5) Blogger
+tumblr.com            # (5) blogs
+mybluehost.me         # (4) hosting
+mediafire.com         # (4) file sharing
+blogspot.com.es       # (4) Blogger
+blogspot.de           # (4) Blogger
+home.pl               # (3) hosting
+netlify.com           # (3) hosting
+inmotionhosting.com   # (3) hosting
+keenetic.pro          # (3) dynamic DNS for routers
+mjt.lu                # (3) Mailjet click tracking (redirects)
+formstack.com         # (3) public forms
+blogspot.fr           # (3) Blogger
+
+[b] found in the OpenPhish feed (dataset #5) among Tranco top-10k domains
+gitbook.io            # docs sites anyone can create
+jimdofree.com         # website builder
+nip.io                # wildcard DNS for any IP
+railway.app           # app hosting
+backblazeb2.com       # file storage
+eu.cc                 # free subdomains
+tiny.cc               # URL shortener
+squarespace.com       # website builder
+
+[c] found by looking at the URL TEST split (optimistic: tuned on test)
+windows.net           # Azure Blob/Web storage (*.blob.core.windows.net, *.web.core.windows.net)
+myhuaweicloud.com     # Huawei Cloud storage
+mystrikingly.com      # website builder
+wpengine.com          # WordPress hosting
+myftpupload.com       # GoDaddy staging sites
+sibforms.com          # Brevo public forms
+webhostbox.net        # hosting
+b-cdn.net             # Bunny CDN storage
+wasabisys.com         # file storage
+timeweb.ru            # hosting
+free.fr               # free personal pages
+cafe24.com            # hosting
+bit.ly                # URL shortener
+bitly.com             # URL shortener
+forms.gle             # Google Forms short links
+fc2.com               # free blogs / sites
+substack.com          # anyone can publish

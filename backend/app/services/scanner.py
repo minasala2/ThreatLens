@@ -12,7 +12,12 @@ Steps, each reusing the code training used (so the scanner cannot drift from tra
    read from the active model (the Models page threshold tuner changes it).
 4. Reasons from XGBoost's own contributions (services/explain.py).
 5. OpenPhish from the local feed copy (services/intel.py), reported side by side.
-6. Store a ScanResult; create ONE Alert when the model says Phishing OR OpenPhish lists the host.
+6. Phase 6b reputation layer (model unchanged): OpenPhish listed -> "Phishing (OpenPhish listed)";
+   else a well-known domain (services/reputation.py) -> "Safe (well-known domain)"; else the model.
+   The model-alone verdict is always stored and shown next to the final one.
+7. Store a ScanResult. Alert when OpenPhish lists the host OR the model says Phishing on a host
+   that is not allowlisted. Repeat clicks (same host_ip + hostname within 1 h of an existing
+   alert) update that alert (hit_count, first/last_seen) instead of creating another.
 """
 
 from __future__ import annotations
@@ -23,12 +28,13 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ml import inference
 from app.models.model_record import SLOT_URL
 from app.models.scan import Alert, ScanResult
-from app.services import explain, intel
+from app.services import explain, intel, reputation
 from app.services.features.hosts import is_ip, is_valid_host, normalise_host
 from app.services.features.url import extract_host_features
 
@@ -36,6 +42,9 @@ SAFE_BELOW = 0.40
 MAX_URL_LENGTH = 2048
 EARLIEST_EVENT = datetime(2000, 1, 1)
 SEVERITY_ORDER = ("low", "medium", "high", "critical")
+DEDUP_WINDOW = timedelta(hours=1)
+SAFE_WELL_KNOWN = "Safe (well-known domain)"
+PHISHING_LISTED = "Phishing (OpenPhish listed)"
 
 
 class ScanInputError(ValueError):
@@ -65,9 +74,22 @@ def severity_for(score: float, minimum: str = "medium") -> str:
     return max(band, minimum, key=SEVERITY_ORDER.index)
 
 
-def alert_trigger(verdict: str, intel_status: str) -> str | None:
-    """'model', 'intel', 'model+intel' or None (student decision A: either source raises an alert)."""
-    by_model, by_intel = verdict == "Phishing", intel_status == intel.LISTED
+def final_decision(verdict: str, intel_status: str, trusted: bool) -> tuple[str, str]:
+    """(final verdict, basis). Intel beats the allowlist; the allowlist beats the model (6b)."""
+    if intel_status == intel.LISTED:
+        return PHISHING_LISTED, "intel"
+    if trusted:
+        return SAFE_WELL_KNOWN, "allowlist"
+    return verdict, "model"
+
+
+def alert_trigger(verdict: str, intel_status: str, trusted: bool = False) -> str | None:
+    """'model', 'intel', 'model+intel' or None.
+
+    Decision A: either source raises an alert. Decision 6b: a model "Phishing" on an allowlisted
+    (well-known) domain does NOT raise one; an OpenPhish listing always does.
+    """
+    by_model, by_intel = verdict == "Phishing" and not trusted, intel_status == intel.LISTED
     if by_model and by_intel:
         return "model+intel"
     return "model" if by_model else "intel" if by_intel else None
@@ -144,11 +166,15 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
     tld = extract_host_features(host)["tld"]
     explanation = explain.explain(model.pipeline, X, {"host": host, "tld": tld})
     lookups = intel.lookup(host)
+    rep = reputation.check(host)
+    intel_status = lookups["openphish"]["status"]
+    final, basis = final_decision(verdict, intel_status, rep["trusted"])
     latency_ms = (time.perf_counter() - started) * 1000
 
     scan = ScanResult(
         kind="url", url=url.strip(), input_hash=hashlib.sha256(url.strip().encode("utf-8")).hexdigest(),
         hostname=host, probability=round(probability, 6), verdict=verdict, threshold_used=threshold,
+        final_verdict=final, final_basis=basis, reputation=rep,
         safe_cutoff=bands(threshold)[0],
         reasons=explanation["reasons"],
         intel={"providers": lookups, "explanation_note": explanation["note"], "bias": explanation.get("bias"),
@@ -159,14 +185,52 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
     session.add(scan)
     session.flush()  # gives scan.id for the alert
 
-    trigger = alert_trigger(verdict, lookups["openphish"]["status"])
+    trigger = alert_trigger(verdict, intel_status, rep["trusted"])
     if trigger:
-        alert = _phishing_alert(scan, trigger, lookups)
-        session.add(alert)
-        session.flush()
+        alert = _matching_alert(session, scan)
+        if alert is None:
+            alert = _phishing_alert(scan, trigger, lookups)
+            session.add(alert)
+            session.flush()
+        else:
+            _add_hit(alert, scan, trigger)
         scan.alert_id = alert.id
     session.commit()
     return scan
+
+
+def merge_triggers(old: str, new: str) -> str:
+    parts = set(old.split("+")) | set(new.split("+"))
+    return "+".join(p for p in ("model", "intel") if p in parts)
+
+
+def _matching_alert(session: Session, scan: ScanResult) -> Alert | None:
+    """The newest phishing alert for the same host_ip + hostname whose [first_seen, last_seen]
+    is within 1 hour of this event (a missing host_ip only matches a missing host_ip)."""
+    query = select(Alert).where(Alert.source == "phishing", Alert.alert_type == "phishing_url")
+    query = query.where(Alert.host_ip.is_(None) if scan.host_ip is None else Alert.host_ip == scan.host_ip)
+    for alert in session.scalars(query.order_by(Alert.id.desc())):
+        if (alert.evidence or {}).get("hostname") != scan.hostname:
+            continue
+        first = alert.first_seen or alert.event_time
+        last = alert.last_seen or alert.event_time
+        if first - DEDUP_WINDOW <= scan.event_time <= last + DEDUP_WINDOW:
+            return alert
+    return None
+
+
+def _add_hit(alert: Alert, scan: ScanResult, trigger: str) -> None:
+    """Repeat click: count it, widen the time span, keep the strongest score and severity."""
+    alert.hit_count = (alert.hit_count or 1) + 1
+    alert.first_seen = min(alert.first_seen or alert.event_time, scan.event_time)
+    alert.last_seen = max(alert.last_seen or alert.event_time, scan.event_time)
+    alert.event_time = alert.first_seen  # Phase 8 correlates from the FIRST click
+    alert.score = max(alert.score, scan.probability)
+    alert.severity = max(alert.severity, severity_for(alert.score), key=SEVERITY_ORDER.index)
+    evidence = dict(alert.evidence or {})  # new dict so SQLAlchemy sees the JSON change
+    evidence["trigger"] = merge_triggers(evidence.get("trigger", trigger), trigger)
+    evidence["scan_ids"] = [*evidence.get("scan_ids", [alert.scan_id]), scan.id]
+    alert.evidence = evidence
 
 
 def _phishing_alert(scan: ScanResult, trigger: str, lookups: dict[str, Any]) -> Alert:
@@ -180,7 +244,8 @@ def _phishing_alert(scan: ScanResult, trigger: str, lookups: dict[str, Any]) -> 
         score=scan.probability, title=f"Phishing link {scan.hostname} flagged by {who}",
         explanation=explanation, host_ip=scan.host_ip, src_ip=None, dst_ip=None, event_time=scan.event_time,
         evidence={"trigger": trigger, "url": scan.url, "hostname": scan.hostname, "verdict": scan.verdict,
-                  "threshold": scan.threshold_used, "model_id": scan.model_id, "model_name": scan.model_name,
-                  "openphish": lookups["openphish"]},
+                  "final_verdict": scan.final_verdict, "threshold": scan.threshold_used, "model_id": scan.model_id,
+                  "model_name": scan.model_name, "openphish": lookups["openphish"], "scan_ids": [scan.id]},
         scan_id=scan.id, model_id=scan.model_id, status="new",
+        hit_count=1, first_seen=scan.event_time, last_seen=scan.event_time,
     )

@@ -1,10 +1,11 @@
-import { AlertTriangle, Bell, Info, Search, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { AlertTriangle, Bell, Info, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Trash2 } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 
 import type { IntelResult, IntelStatus, ScanResult, Verdict } from "../api/types";
+import { Modal } from "../components/Modal";
 import { PageHeader } from "../components/PageHeader";
 import { ScoreGauge } from "../components/scanner/ScoreGauge";
-import { useScanHistory, useScanUrl } from "../hooks/useScanner";
+import { useResetScans, useScanHistory, useScanUrl } from "../hooks/useScanner";
 import { formatDateTime } from "../lib/format";
 import { toast } from "../lib/toast";
 
@@ -39,6 +40,17 @@ function VerdictBadge({ verdict }: { verdict: Verdict }) {
   );
 }
 
+/** The FINAL verdict ("Safe (well-known domain)", "Phishing (OpenPhish listed)", or the model's). */
+function FinalBadge({ text, large = false }: { text: string; large?: boolean }) {
+  const base: Verdict = text.startsWith("Phishing") ? "Phishing" : text.startsWith("Safe") ? "Safe" : "Suspicious";
+  const { cls, Icon } = VERDICT_STYLE[base];
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full font-semibold ${cls} ${large ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-xs"}`}>
+      <Icon className={large ? "h-4 w-4" : "h-3 w-3"} aria-hidden /> {text}
+    </span>
+  );
+}
+
 function IntelChip({ r }: { r: IntelResult }) {
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${INTEL_STYLE[r.status]}`} title={r.detail}>
@@ -58,15 +70,39 @@ export function PhishingPage() {
   const [result, setResult] = useState<ScanResult | null>(null);
   const scan = useScanUrl();
   const history = useScanHistory();
+  const reset = useResetScans();
+  const [resetOpen, setResetOpen] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  // Set synchronously on the first submit, so a second click or Enter in the same instant is
+  // ignored even before React has re-rendered the disabled button.
+  const inFlight = useRef(false);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!url.trim()) return;
+    if (!url.trim() || inFlight.current) return;
+    inFlight.current = true;
     scan.mutate(
       { url: url.trim(), host_ip: hostIp.trim() || null, event_time: eventTime || null },
-      { onSuccess: setResult, onError: (err) => toast.error(err.message) },
+      {
+        onSuccess: setResult,
+        onError: (err) => toast.error(err.message),
+        onSettled: () => {
+          inFlight.current = false;
+        },
+      },
     );
   };
+
+  const onReset = () =>
+    reset.mutate(confirmText, {
+      onSuccess: (r) => {
+        toast.success(`Deleted ${r.scans_deleted} scans and ${r.alerts_deleted} alerts. Models and datasets were not touched.`);
+        setResult(null);
+        setResetOpen(false);
+        setConfirmText("");
+      },
+      onError: (err) => toast.error(err.message),
+    });
 
   return (
     <>
@@ -105,7 +141,12 @@ export function PhishingPage() {
       {result && <ResultCard r={result} />}
 
       <section className="card overflow-x-auto">
-        <h2 className="mb-3 text-lg font-semibold">History (latest 50)</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">History (latest 50)</h2>
+          <button type="button" className="btn-secondary px-2 py-1 text-xs" onClick={() => setResetOpen(true)}>
+            <Trash2 className="h-3 w-3" aria-hidden /> Reset demo data
+          </button>
+        </div>
         {history.isLoading && <p className="text-sm text-slate-500">Loading...</p>}
         {history.data?.length === 0 && <p className="text-sm text-slate-500">No scans yet.</p>}
         {(history.data?.length ?? 0) > 0 && (
@@ -114,7 +155,8 @@ export function PhishingPage() {
               <tr>
                 <th className="py-2 pr-3">Scanned</th>
                 <th className="py-2 pr-3">Host scored</th>
-                <th className="py-2 pr-3">Verdict</th>
+                <th className="py-2 pr-3">Final verdict</th>
+                <th className="py-2 pr-3">Model alone</th>
                 <th className="py-2 pr-3 text-right">Score</th>
                 <th className="py-2 pr-3">OpenPhish</th>
                 <th className="py-2 pr-3">Host IP</th>
@@ -127,18 +169,38 @@ export function PhishingPage() {
                 <tr key={s.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setResult(s)}>
                   <td className="py-2 pr-3 text-xs">{formatDateTime(s.created_at)}</td>
                   <td className="max-w-[260px] truncate py-2 pr-3 font-mono text-xs" title={s.url}>{s.hostname}</td>
+                  <td className="py-2 pr-3"><FinalBadge text={s.final_verdict} /></td>
                   <td className="py-2 pr-3"><VerdictBadge verdict={s.verdict} /></td>
                   <td className="py-2 pr-3 text-right tabular-nums">{(s.probability * 100).toFixed(1)}%</td>
                   <td className="py-2 pr-3 text-xs">{s.intel.openphish ? INTEL_LABEL[s.intel.openphish.status] : "-"}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{s.host_ip ?? "-"}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{showEventTime(s.event_time)}</td>
-                  <td className="py-2 text-xs">{s.alert_id ? `#${s.alert_id}` : "-"}</td>
+                  <td className="py-2 text-xs">{s.alert_id ? `#${s.alert_id}${(s.alert_hits ?? 1) > 1 ? ` (${s.alert_hits} clicks)` : ""}` : "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
+
+      {resetOpen && (
+        <Modal title="Reset demo data" onClose={() => setResetOpen(false)}>
+          <p className="text-sm">
+            This deletes <strong>every scan in the history and every alert</strong>. Models, datasets and the registry are
+            not touched. It cannot be undone.
+          </p>
+          <label className="mt-3 flex flex-col gap-1 text-sm">
+            <span className="text-xs text-slate-500">Type DELETE to confirm</span>
+            <input className="input-field" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoFocus />
+          </label>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setResetOpen(false)}>Cancel</button>
+            <button type="button" className="btn-primary" disabled={confirmText !== "DELETE" || reset.isPending} onClick={onReset}>
+              <Trash2 className="h-4 w-4" aria-hidden /> Delete scans and alerts
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -150,8 +212,13 @@ function ResultCard({ r }: { r: ScanResult }) {
     <section className="card mb-6">
       <div className="grid gap-6 md:grid-cols-[240px_1fr]">
         <div className="flex flex-col items-center">
+          <FinalBadge text={r.final_verdict} large />
           <ScoreGauge probability={r.probability} safeCutoff={r.safe_cutoff} threshold={r.threshold} />
-          <VerdictBadge verdict={r.verdict} />
+          {r.final_basis !== "model" && (
+            <p className="text-center text-xs font-medium">
+              Model alone: {(r.probability * 100).toFixed(0)}% → {r.verdict}
+            </p>
+          )}
           <p className="mt-2 text-center text-xs text-slate-500">
             Safe &lt; {r.safe_cutoff.toFixed(2)} · Suspicious · Phishing ≥ {r.threshold.toFixed(4)}
           </p>
@@ -163,6 +230,13 @@ function ResultCard({ r }: { r: ScanResult }) {
             <p className="text-xs uppercase text-slate-500">Host name actually scored</p>
             <p className="break-all font-mono text-base font-semibold">{r.hostname}</p>
             <p className="break-all text-xs text-slate-500">from: {r.url}</p>
+            {r.reputation && <p className="mt-1 text-xs text-slate-500">Reputation: {r.reputation.detail}</p>}
+            {r.final_basis === "allowlist" && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                Popular does not mean safe: phishing hosted on a popular service (e.g. a Google Form on docs.google.com)
+                cannot be caught from the address alone.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -190,7 +264,8 @@ function ResultCard({ r }: { r: ScanResult }) {
           )}
           {r.alert_id && (
             <p className="flex items-center gap-2 text-sm font-medium text-red-700 dark:text-red-300">
-              <Bell className="h-4 w-4" aria-hidden /> Alert #{r.alert_id} created
+              <Bell className="h-4 w-4" aria-hidden /> Alert #{r.alert_id}{" "}
+              {(r.alert_hits ?? 1) > 1 ? `updated (${r.alert_hits} clicks within 1 h)` : "created"}
               {r.host_ip && <> for host {r.host_ip}</>} at {showEventTime(r.event_time)}
             </p>
           )}

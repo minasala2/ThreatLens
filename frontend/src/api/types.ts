@@ -685,7 +685,10 @@ export interface ScanResult {
   url: string;
   hostname: string; // what the model actually scored
   probability: number;
-  verdict: Verdict;
+  verdict: Verdict; // the model alone
+  final_verdict: string; // after OpenPhish and the well-known-domain allowlist (6b)
+  final_basis: "model" | "intel" | "allowlist";
+  reputation: Reputation | null;
   threshold: number;
   safe_cutoff: number;
   reasons: ScanReason[];
@@ -699,7 +702,18 @@ export interface ScanResult {
   host_ip: string | null;
   event_time: string; // naive: the event's own clock, shown exactly as stored
   alert_id: number | null;
+  alert_hits: number | null; // clicks counted on that alert (repeat clicks within 1 h)
   created_at: string;
+}
+
+export interface Reputation {
+  trusted: boolean;
+  status: "well_known" | "platform" | "unknown" | "ip" | "unavailable";
+  detail: string;
+  registered_domain: string;
+  tranco_rank: number | null;
+  tranco_downloaded_at: string | null;
+  top_n: number;
 }
 
 export interface ScanUrlInput {

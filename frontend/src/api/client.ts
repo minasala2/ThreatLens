@@ -143,6 +143,8 @@ export const api = {
   // ----- Phishing Scanner -----
   scanUrl: (input: ScanUrlInput) => post<ScanResult>("/scan/url", input),
   scanHistory: (limit = 50) => request<ScanResult[]>(`/scan/history?limit=${limit}`),
+  resetScans: (confirm: string) =>
+    post<{ scans_deleted: number; alerts_deleted: number }>("/scan/reset", { confirm }),
 
   // ----- Model Registry -----
   listModels: () => request<ModelRecord[]>("/models"),

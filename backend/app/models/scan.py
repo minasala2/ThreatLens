@@ -36,7 +36,11 @@ class ScanResult(Base):
     input_hash: Mapped[str] = mapped_column(String(64), index=True)  # sha256 of the typed text
     hostname: Mapped[str] = mapped_column(String(255), index=True)  # what the model actually scored
     probability: Mapped[float] = mapped_column(Float)  # P(phishing)
-    verdict: Mapped[str] = mapped_column(String(12), index=True)
+    verdict: Mapped[str] = mapped_column(String(12), index=True)  # the MODEL ALONE
+    # Phase 6b: what the user is told after OpenPhish and the well-known-domain allowlist.
+    final_verdict: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    final_basis: Mapped[str | None] = mapped_column(String(10), nullable=True)  # model | intel | allowlist
+    reputation: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     threshold_used: Mapped[float] = mapped_column(Float)
     safe_cutoff: Mapped[float] = mapped_column(Float)
     reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
@@ -72,6 +76,11 @@ class Alert(Base):
     )
     model_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    # Phase 6b dedup: repeat clicks (same source + host_ip + hostname within 1 h) update this
+    # alert instead of creating a new one. first/last_seen use the EVENT clock, like event_time.
+    hit_count: Mapped[int] = mapped_column(Integer, default=1)
+    first_seen: Mapped[datetime | None] = mapped_column(nullable=True)
+    last_seen: Mapped[datetime | None] = mapped_column(nullable=True)
     # Plain integer for now: the incidents table arrives in Phase 8 and SQLite cannot add a
     # foreign key to an existing table without rebuilding it.
     incident_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

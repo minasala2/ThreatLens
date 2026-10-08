@@ -23,8 +23,9 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.ml import inference
 from app.models.dataset import DS_READY, Dataset, DatasetVersion
+from app.models.model_record import ModelRecord
 from app.models.scan import Alert, ScanResult
-from app.services import explain, intel, scanner
+from app.services import explain, intel, reputation, scanner
 from app.services.features.hosts import normalise_host
 from app.services.features.url import extract_host_features
 from tests.test_registry import url_fs, url_model, url_runs  # noqa: F401  (pytest fixtures)
@@ -292,3 +293,149 @@ def test_real_model_google_is_safe_and_explanations_add_up() -> None:
     assert scanner.verdict_for(proba, meta["threshold"]) == "Safe"
     values, bias = explain.contributions(pipeline, X)
     assert math.isclose(explain.sigmoid(bias + values.sum()), proba, abs_tol=1e-5)
+
+
+# ----- Phase 6b: well-known-domain allowlist ---------------------------------------------------
+RANKS = {"dataset_id": 1, "downloaded_at": "2026-10-03", "ranks": {"google.com": 1, "microsoft.com": 5, "weebly.com": 900}}
+
+
+def test_private_psl_makes_platform_subdomains_their_own_domain() -> None:
+    assert reputation.registered_domain("mail.google.com") == "google.com"
+    assert reputation.registered_domain("x.web.app") == "x.web.app"
+    assert reputation.registered_domain("me.github.io") == "me.github.io"
+    assert reputation.registered_domain("abc.weebly.com") == "weebly.com"  # not in the PSL -> config file
+    assert reputation.registered_domain("185.23.4.10") == "185.23.4.10"
+
+
+def test_platform_config_has_groups_and_leaves_google_out() -> None:
+    platforms = reputation.load_platforms()
+    assert platforms["web.app"] == "a" and platforms["weebly.com"] == "a"
+    assert platforms["gitbook.io"] == "b" and platforms["windows.net"] == "c"
+    assert "google.com" not in platforms  # known limitation, recorded in PROGRESS.md
+
+
+def test_reputation_check_trusts_only_popular_non_platform_names() -> None:
+    platforms = reputation.load_platforms()
+
+    def check(host: str) -> dict:
+        return reputation.check(host, platforms, RANKS)
+
+    assert check("mail.google.com")["trusted"] and check("mail.google.com")["tranco_rank"] == 1
+    assert check("docs.microsoft.com")["status"] == "well_known"
+    assert check("abc.weebly.com")["status"] == "platform"
+    assert check("x.web.app")["status"] == "unknown"  # private PSL: x.web.app is not in Tranco
+    assert check("185.23.4.10")["status"] == "ip"
+    assert check("secure-login.xyz")["status"] == "unknown"
+    empty = {"dataset_id": None, "downloaded_at": None, "ranks": {}}
+    assert reputation.check("mail.google.com", platforms, empty)["status"] == "unavailable"
+
+
+def test_intel_beats_allowlist_beats_model() -> None:
+    assert scanner.final_decision("Phishing", intel.LISTED, True) == (scanner.PHISHING_LISTED, "intel")
+    assert scanner.final_decision("Phishing", intel.NOT_LISTED, True) == (scanner.SAFE_WELL_KNOWN, "allowlist")
+    assert scanner.final_decision("Suspicious", intel.NOT_LISTED, False) == ("Suspicious", "model")
+    assert scanner.alert_trigger("Phishing", intel.NOT_LISTED, trusted=True) is None
+    assert scanner.alert_trigger("Safe", intel.LISTED, trusted=True) == "intel"
+    assert scanner.merge_triggers("model", "intel") == "model+intel"
+
+
+def _install_tranco(domains: list[str]) -> None:
+    folder = get_settings().data_dir / "synthetic" / "tranco"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"tranco-{time.time_ns()}.parquet"
+    pd.DataFrame({"url": [f"https://{d}/" for d in domains], "label": "legitimate",
+                  "rank": range(1, len(domains) + 1)}).to_parquet(path)
+    with SessionLocal() as session:
+        ds = Dataset(name="Tranco test", type="phishing_url", source="tranco", status=DS_READY,
+                     provenance={"downloaded_at": "2026-10-03T21:12:26+00:00"})
+        ds.versions.append(DatasetVersion(tag="v0-raw", paths={"raw": str(path)}))
+        session.add(ds)
+        session.commit()
+
+
+def _forced(client, url_model, threshold: float):
+    """Activate the URL model with a given threshold; returns a function that restores it."""
+    client.post(f"/api/models/{url_model['id']}/activate")
+    client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": threshold})
+    return lambda: client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": url_model["threshold_phase4"]})
+
+
+def test_well_known_domain_is_safe_but_the_model_alone_is_still_shown(client, url_model) -> None:
+    _install_tranco(["google.com", "microsoft.com", "weebly.com"])
+    _install_feed([f"https://{LEGIT_LIKE}/x", "https://phish-form.google.com/viewform"])
+    restore = _forced(client, url_model, 0.01)  # the model now says Phishing for everything
+    try:
+        trusted = _scan(client, "https://mail.google.com/", host_ip="10.1.1.1").json()
+        listed = _scan(client, "https://phish-form.google.com/viewform", host_ip="10.1.1.1").json()
+        platform = _scan(client, "https://abc.weebly.com/", host_ip="10.1.1.1").json()
+    finally:
+        restore()
+    assert trusted["verdict"] == "Phishing" and trusted["final_verdict"] == "Safe (well-known domain)"
+    assert trusted["final_basis"] == "allowlist" and trusted["alert_id"] is None
+    assert trusted["reputation"]["registered_domain"] == "google.com" and trusted["reputation"]["tranco_rank"] == 1
+    # OpenPhish beats the allowlist, and still raises the alert.
+    assert listed["final_verdict"] == "Phishing (OpenPhish listed)" and listed["final_basis"] == "intel"
+    assert listed["alert_id"] is not None
+    # A platform subdomain is never cleared by popularity.
+    assert platform["reputation"]["status"] == "platform" and platform["final_verdict"] == "Phishing"
+    assert platform["alert_id"] is not None
+
+
+# ----- Phase 6b: alert dedup -------------------------------------------------------------------
+def _alert(alert_id: int) -> Alert:
+    with SessionLocal() as session:
+        return session.get(Alert, alert_id)
+
+
+def test_repeat_clicks_within_one_hour_update_one_alert(client, url_model) -> None:
+    restore = _forced(client, url_model, 0.01)
+    host = "dedup-a.tsecure-login9.xyz"
+    try:
+        first = _scan(client, host, host_ip="10.2.2.2", event_time="2017-07-06T14:15:00").json()
+        again = _scan(client, f"https://{host}/other/path", host_ip="10.2.2.2", event_time="2017-07-06T15:14:00").json()
+        earlier = _scan(client, host, host_ip="10.2.2.2", event_time="2017-07-06T13:30:00").json()
+        later = _scan(client, host, host_ip="10.2.2.2", event_time="2017-07-06T16:15:00").json()  # 61 min after last
+        other_ip = _scan(client, host, host_ip="10.2.2.3", event_time="2017-07-06T14:16:00").json()
+        other_host = _scan(client, "dedup-b.tsecure-login9.xyz", host_ip="10.2.2.2", event_time="2017-07-06T14:16:00").json()
+    finally:
+        restore()
+    assert first["alert_id"] == again["alert_id"] == earlier["alert_id"]
+    alert = _alert(first["alert_id"])
+    assert alert.hit_count == 3
+    assert alert.first_seen == datetime(2017, 7, 6, 13, 30) and alert.last_seen == datetime(2017, 7, 6, 15, 14)
+    assert alert.event_time == alert.first_seen
+    assert alert.evidence["scan_ids"] == [first["id"], again["id"], earlier["id"]]
+    assert len({first["alert_id"], later["alert_id"], other_ip["alert_id"], other_host["alert_id"]}) == 4
+
+
+def test_dedup_merges_the_trigger_and_keeps_the_highest_severity(client, url_model) -> None:
+    _install_feed(["https://dedup-c.tshop5.com/login"])
+    restore = _forced(client, url_model, 0.999)  # model says not Phishing -> intel-only alert
+    try:
+        intel_hit = _scan(client, "dedup-c.tshop5.com", host_ip="10.3.3.3", event_time="2017-07-06T14:15:00").json()
+        client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": 0.01})
+        both_hit = _scan(client, "dedup-c.tshop5.com", host_ip="10.3.3.3", event_time="2017-07-06T14:20:00").json()
+    finally:
+        restore()
+    assert intel_hit["alert_id"] == both_hit["alert_id"]
+    alert = _alert(intel_hit["alert_id"])
+    assert alert.evidence["trigger"] == "model+intel" and alert.hit_count == 2
+    assert scanner.SEVERITY_ORDER.index(alert.severity) >= scanner.SEVERITY_ORDER.index("medium")
+
+
+# ----- Phase 6b: demo reset (keep LAST: it deletes every scan and alert) -----------------------
+def test_reset_needs_confirmation_and_deletes_only_scans_and_alerts(client) -> None:
+    with SessionLocal() as session:
+        models_before = session.query(ModelRecord).count()
+        datasets_before = session.query(Dataset).count()
+        scans_before = session.query(ScanResult).count()
+    assert scans_before > 0
+    refused = client.post("/api/scan/reset", json={"confirm": "yes"})
+    assert refused.status_code == 400 and "Nothing deleted" in refused.json()["detail"]
+    done = client.post("/api/scan/reset", json={"confirm": "DELETE"}).json()
+    assert done["scans_deleted"] == scans_before and done["alerts_deleted"] > 0
+    with SessionLocal() as session:
+        assert session.query(ScanResult).count() == 0 and session.query(Alert).count() == 0
+        assert session.query(ModelRecord).count() == models_before
+        assert session.query(Dataset).count() == datasets_before
+    assert client.get("/api/scan/history").json() == []

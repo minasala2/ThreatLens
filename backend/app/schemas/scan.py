@@ -44,7 +44,10 @@ class ScanOut(BaseModel):
     url: str
     hostname: str
     probability: float
-    verdict: str
+    verdict: str  # the model alone
+    final_verdict: str  # after OpenPhish and the well-known-domain allowlist (6b)
+    final_basis: str  # model | intel | allowlist
+    reputation: dict[str, Any] | None
     threshold: float
     safe_cutoff: float
     reasons: list[ReasonOut]
@@ -58,6 +61,7 @@ class ScanOut(BaseModel):
     host_ip: str | None
     event_time: datetime  # naive on purpose: the event's own clock, shown exactly as stored
     alert_id: int | None
+    alert_hits: int | None  # clicks counted on that alert (6b dedup)
     created_at: UtcDatetime
 
 
@@ -79,5 +83,17 @@ class AlertOut(BaseModel):
     scan_id: int | None
     model_id: int | None
     status: str
+    hit_count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
     incident_id: int | None
     created_at: UtcDatetime
+
+
+class ResetIn(BaseModel):
+    confirm: str  # must be exactly "DELETE"
+
+
+class ResetOut(BaseModel):
+    scans_deleted: int
+    alerts_deleted: int
