@@ -17,13 +17,18 @@ import type {
   FeatureSetSummary,
   FeatureSource,
   Health,
+  EligibleRun,
   Job,
   JobSummary,
+  ModelDetail,
+  ModelRecord,
   Preset,
   Preview,
   Recipe,
   Run,
   Started,
+  ThresholdCurve,
+  ThresholdPoint,
   TrainingOptions,
   UploadInit,
 } from "./types";
@@ -132,6 +137,21 @@ export const api = {
   getExperiment: (id: number) => request<Experiment>(`/experiments/${id}`),
   getRun: (id: number) => request<Run>(`/runs/${id}`, {}, 30_000),
   compareRuns: (ids: number[]) => request<Run[]>(`/runs/compare?ids=${ids.join(",")}`, {}, 30_000),
+
+  // ----- Model Registry -----
+  listModels: () => request<ModelRecord[]>("/models"),
+  eligibleRuns: () => request<EligibleRun[]>("/models/eligible-runs"),
+  getModel: (id: number) => request<ModelDetail>(`/models/${id}`),
+  registerRun: (runId: number, name?: string) => post<{ job_id: number; run_id: number }>("/models", { run_id: runId, name }),
+  // Activation loads the model and runs the smoke test: a big model can take a few seconds.
+  activateModel: (id: number) =>
+    request<{ model: ModelRecord; smoke_rows_checked: number }>(`/models/${id}/activate`, { method: "POST" }, 60_000),
+  thresholdCurve: (id: number) => request<ThresholdCurve>(`/models/${id}/threshold-curve`),
+  saveThreshold: (id: number, threshold: number) =>
+    request<{ model: ModelRecord; point: ThresholdPoint }>(`/models/${id}/threshold`, {
+      method: "PUT",
+      body: JSON.stringify({ threshold }),
+    }),
 
   // ----- Chunked upload (see lib/upload.ts) -----
   uploadInit: (filename: string, size_bytes: number) =>

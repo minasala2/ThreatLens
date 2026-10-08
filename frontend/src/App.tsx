@@ -9,6 +9,7 @@ import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { ExperimentPage } from "./pages/ExperimentPage";
 import { FeaturesPage } from "./pages/FeaturesPage";
+import { ModelsPage } from "./pages/ModelsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RunPage } from "./pages/RunPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -22,6 +23,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/cleaning": CleaningPage,
   "/features": FeaturesPage,
   "/training": TrainingPage,
+  "/models": ModelsPage,
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 

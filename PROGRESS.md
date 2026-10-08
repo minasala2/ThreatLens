@@ -11,7 +11,7 @@ Claude updates this file at the end of every phase. The student can read it at a
 | 2 | Cleaning Studio | done | 2026-10-05 | Hackathon scope. pytest 91 passed; `npm run build` clean; full CIC-IDS2017 cleaned via API (~2 min, train 1,536,509 / test 658,513 / hold-out 36, all leakage checks green, re-run identical); URL recipe on dataset #6 (0 domain overlap). Student GUI test passed 2026-10-05 (all 10 steps + Phase 1 tabs on #2). Dataset #2 `v1-clean` (version id 14) is the version Phase 3 uses. |
 | 3 | Feature Engineering | done | 2026-10-06 | Hackathon scope. pytest 134 passed; `npm run build` clean. Network fs1 (feature set #1) on #2 v1-clean: 60 of 77 features, 60 s. PhiUSIIL #14 cleaned to v1-clean (version 17, hostname only, 27 s); URL fs1 (feature set #2): 12 features + OpenPhish extra test (183 hosts), 34 s. Student GUI test passed 2026-10-06 (all 8 steps + Datasets page). Determinism rebuild (fs2) matched fs1 exactly and was deleted. Phase 4 uses feature sets #1 (network) and #2 (URL). |
 | 4 | Training Studio | done | 2026-10-08 | Hackathon scope. pytest 154 passed; `npm run build` clean; real-data runs via the API (network 3 models 140 s, Isolation Forest, URL 6 runs 26 s, same-seed reproduction, cancel). Student GUI test passed 2026-10-08 (all 8 steps). Text task not built (email model paused). |
-| 5 | Model Registry | not started | | |
+| 5 | Model Registry | done | 2026-10-08 | Hackathon scope. pytest 169 passed; `npm run build` clean. Live on a scratch copy of the DB: run #28 registered in 7.5 s (65,712 + 183 URL host features rebuilt identically, confusion matrix reproduced, validation macro-F1 0.792048 reproduced), run #20 in 2.1 s (658,513 test rows, confusion reproduced); activation smoke test 100 rows; API predictions on all BruteForce/PortScan test rows match the stored confusion rows; threshold save + server restart kept both active models. Student GUI test passed 2026-10-08 (all 8 steps): #28 active in phishing_url, #20 active in network_supervised, both still active after restart, URL threshold restored to 0.4643. |
 | 6 | Phishing Scanner | not started | | |
 | 7 | Network Analyzer | not started | | |
 | 8 | Dashboard, Alerts, Correlation | not started | | |
@@ -69,6 +69,14 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 4 (model choice): Phase 6 uses the URL XGBoost WITHOUT subdomain_count (run #28, test macro-F1 0.864; 0.795 without the web.app/firebaseapp.com groups, see Known issues): it loses only 0.003 vs with the feature and avoids the PhiUSIIL subdomain shortcut. The network model (Random Forest #20, 0.861, vs XGBoost #21, 0.833) is decided in Phase 7.
 - Phase 4: hackathon cuts: SMOTE/undersampling (imbalanced-learn not installed), Quick search and Manual hyperparameters (Appendix D defaults only), text/e-mail task, DistilBERT Colab export, autoencoder, permutation importance (models' own importance used; none for Isolation Forest).
 
+- Phase 5: final runs: network Random Forest #20 and XGBoost #21 (experiment 7), URL XGBoost without subdomain_count #28. #5/#6 (experiment 2) and #14/#15 (experiment 5) are earlier same-seed runs with identical test macro-F1. Registered for the hackathon: #28 (phishing_url) and #20 (network_supervised).
+- Phase 5: registering COPIES the run bundle to `data/models/registry/run-<id>/` (no retraining) and must pass three checks or nothing is registered: the copy re-scores the full test split and reproduces the run's stored confusion matrix cell for cell; URL features rebuilt from every test/extra-test host with the bundle's tld table equal Phase 4's feature files; the rebuilt validation split gives the stored validation macro-F1 at the stored threshold. Phase 4 stored no per-row predictions, so this replaces "compare with stored predictions".
+- Phase 5: tld_risk: the bundle stores TWO tables. Inference (scanner) and the test split use the FULL-TRAIN table of feature set #2 (prior 0.384558); validation and the threshold were chosen with the table fitted on the FIT rows only (Phase 4 re-fit), rebuilt from seed 42 and kept as `fit_only` for the threshold tuner only. Recorded in metadata.json and MODEL_CARD.md (student decision).
+- Phase 5: activation re-scores 100 stratified smoke rows saved at registration (scores within 1e-6, labels with the CURRENT threshold) before switching; a failure keeps the old model active. One active model per slot is enforced by a partial unique index in SQLite, not only in Python.
+- Phase 5: inference refuses any column list that is not exactly the stored feature list in order (message lists missing / extra / first misplaced column). Rows with Infinity/NaN are returned as "not scored" (Phase 2 dropped such rows, so the model never saw them); they are not imputed.
+- Phase 5: threshold tuner (phishing_url only) reads only `val_curve.json` (validation, 23,000 hosts); the test macro-F1 shown stays the Phase 4 number measured at 0.4643. At recall >= 0.95 the validation FPR is 0.66 (threshold 0.163), so 0.4643 is the sensible default.
+- Phase 5: hackathon cuts: ensemble, zip import/export, Colab import, batch predict, rollback button, model delete, version compare, drift monitoring. The 68 MB URL Random Forest is not registered. Slot `network_anomaly` exists (Isolation Forest registers and activates; tested on the scratch DB) but nothing is registered in it.
+
 ## Known issues
 
 <!-- Claude: list open bugs or limitations with the phase they belong to. -->
@@ -106,7 +114,7 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 ## Experiment results (for the report)
 
 <!-- Claude: after Phase 4 and later, record the best macro-F1 per task and where the full results live. -->
-Phase 4, seed 42, test split, Appendix D defaults, class weights. Full metrics on the run pages (`/training/runs/<id>`), models in `backend/data/models/runs/<id>/`.
+Phase 4, seed 42, test split, Appendix D defaults, class weights. Registered copies: #20 = #5, #21 = #6, #28 = #13 (same test macro-F1 to 6 decimals). Full metrics on the run pages (`/training/runs/<id>`), models in `backend/data/models/runs/<id>/`.
 
 | Task | Run | Algorithm | Test macro-F1 | Notes |
 |---|---|---|---|---|

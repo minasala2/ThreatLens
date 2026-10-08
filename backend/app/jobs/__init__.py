@@ -7,6 +7,7 @@ from app.jobs.demo import run_demo_job
 from app.jobs.features import build_feature_set
 from app.jobs.runner import JobCancelled, JobContext, JobRunner
 from app.jobs.training import train_experiment
+from app.services.registry import JOB_TYPE as REGISTER_JOB, register_model
 
 runner = JobRunner(max_workers=get_settings().job_workers)
 
@@ -19,5 +20,6 @@ runner.register("build_phishing_urls", build_phishing_urls)
 runner.register("clean_dataset", clean_dataset)
 runner.register("build_feature_set", build_feature_set)
 runner.register("train_experiment", train_experiment)
+runner.register(REGISTER_JOB, register_model)
 
 __all__ = ["JobCancelled", "JobContext", "JobRunner", "runner"]

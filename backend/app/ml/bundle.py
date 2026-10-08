@@ -23,6 +23,11 @@ from sklearn.pipeline import Pipeline
 
 MODEL_FILE = "model.joblib"
 METADATA_FILE = "metadata.json"
+# Extra files a REGISTERED bundle has (Phase 5), next to the two above.
+CARD_FILE = "MODEL_CARD.md"
+SMOKE_FILE = "smoke_rows.parquet"  # 100 test rows + the scores the model gave them at registration
+TLD_FILE = "tld_risk.json"  # URL only: the full-train table (inference) + the fit-only table (tuner)
+CURVE_FILE = "val_curve.json"  # URL only: precision / recall / FPR per threshold, on VALIDATION
 COMPRESS = 3
 BUNDLE_FORMAT = 1
 

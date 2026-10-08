@@ -582,3 +582,75 @@ export interface Experiment extends ExperimentSummary {
     drop: number | null;
   }[];
 }
+
+// ----- Model Registry (Phase 5) -----
+export type Slot = "network_supervised" | "network_anomaly" | "phishing_url";
+
+export interface EligibleRun {
+  run_id: number;
+  experiment_id: number;
+  experiment_name: string;
+  task: string;
+  algorithm: string;
+  algorithm_label: string;
+  variant: string;
+  slot: Slot;
+  test_macro_f1: number | null;
+  size_bytes: number | null;
+  finished_at: string | null;
+}
+
+export interface ModelMetricsSummary {
+  test_macro_f1?: number | null;
+  validation_macro_f1?: number | null;
+  test_macro_f1_without_free_hosting?: { groups_removed: string[]; rows_removed: number; macro_f1: number } | null;
+  lowest_precision?: { class: string; precision: number; recall: number } | null;
+}
+
+export interface ModelRecord {
+  id: number;
+  name: string;
+  task: string;
+  slot: Slot;
+  run_id: number | null;
+  algorithm: string | null;
+  algorithm_label: string | null;
+  variant: string | null;
+  feature_set_id: number | null;
+  n_features: number;
+  test_macro_f1: number | null;
+  validation_macro_f1: number | null;
+  threshold: number | null;
+  threshold_phase4: number | null;
+  threshold_source: string | null;
+  size_bytes: number;
+  is_active: boolean;
+  activated_at: string | null;
+  created_at: string;
+  metrics_summary: ModelMetricsSummary;
+}
+
+export interface ModelDetail extends ModelRecord {
+  feature_names: string[];
+  classes: string[];
+  card: string;
+}
+
+export interface ThresholdPoint {
+  threshold: number;
+  precision: number;
+  recall: number;
+  fpr: number;
+  f1: number;
+}
+
+export interface ThresholdCurve {
+  model_id: number;
+  split: string;
+  rows: number;
+  positives: number;
+  negatives: number;
+  phase4_threshold: number;
+  current_threshold: number | null;
+  points: ThresholdPoint[];
+}
