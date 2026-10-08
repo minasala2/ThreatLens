@@ -1,0 +1,73 @@
+// Chart colours (dataviz reference palette, validated for CVD and contrast in both themes).
+// Categorical slots are assigned in this fixed order and follow the entity (a class or a run),
+// never its rank. Light-mode slots 3-4 are below 3:1 contrast, so every chart also has a legend
+// and a table with the exact numbers.
+
+import { useEffect, useState } from "react";
+
+const CATEGORICAL = {
+  light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"],
+  dark: ["#3987e5", "#d95926", "#199e70", "#c98500"],
+};
+
+// Sequential blue (near zero -> high). In dark mode "near zero" recedes into the dark surface.
+const SEQUENTIAL = {
+  light: ["#f1f5f9", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
+  dark: ["#1e293b", "#0d366b", "#104281", "#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"],
+};
+
+/** Legend labels in normal text colour; the coloured swatch next to them carries the identity. */
+export const legendText = (value: string) => <span className="text-slate-600 dark:text-slate-300">{value}</span>;
+
+export const AXIS = { tick: { fontSize: 12, fill: "#64748b" }, stroke: "#94a3b8" };
+
+/** True while the app is in dark mode (the `dark` class on <html>, see lib/theme.ts). */
+export function useIsDark(): boolean {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    const observer = new MutationObserver(() => setDark(document.documentElement.classList.contains("dark")));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+}
+
+/** The colour of categorical slot i (0-3). */
+export function seriesColor(i: number, dark: boolean): string {
+  const slots = dark ? CATEGORICAL.dark : CATEGORICAL.light;
+  return slots[i % slots.length];
+}
+
+/** Cell colour for a value in 0..1, plus a text colour that stays readable on it. */
+export function heatColor(value: number, dark: boolean): { bg: string; fg: string } {
+  const ramp = dark ? SEQUENTIAL.dark : SEQUENTIAL.light;
+  const step = value <= 0 ? 0 : Math.min(ramp.length - 1, 1 + Math.floor(value * (ramp.length - 1)));
+  const strong = step >= 4;
+  const fg = dark ? (strong ? "#0f172a" : "#e2e8f0") : strong ? "#ffffff" : "#0f172a";
+  return { bg: ramp[step], fg };
+}
+
+/** 0.861234 -> "0.861". */
+export function fmt3(value: number | null | undefined): string {
+  return value === null || value === undefined ? "-" : value.toFixed(3);
+}
+
+/** 0.0123 -> "1.2 %". */
+export function fmtPct(value: number | null | undefined, digits = 1): string {
+  return value === null || value === undefined ? "-" : `${(100 * value).toFixed(digits)} %`;
+}
+
+/** Download rows as a CSV file (values with commas or quotes are quoted). */
+export function downloadCsv(filename: string, rows: (string | number | null)[][]): void {
+  const cell = (v: string | number | null) => {
+    const text = v === null ? "" : String(v);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

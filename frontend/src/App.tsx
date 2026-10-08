@@ -3,13 +3,17 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { NAV_ITEMS } from "./lib/nav";
 import { CleaningPage } from "./pages/CleaningPage";
+import { ComparePage } from "./pages/ComparePage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
+import { ExperimentPage } from "./pages/ExperimentPage";
 import { FeaturesPage } from "./pages/FeaturesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RunPage } from "./pages/RunPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
+import { TrainingPage } from "./pages/TrainingPage";
 
 // Real pages, by path. Every other sidebar item shows a "Coming in Phase N" card.
 const BUILT_PAGES: Record<string, () => JSX.Element> = {
@@ -17,6 +21,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/datasets": DatasetsPage,
   "/cleaning": CleaningPage,
   "/features": FeaturesPage,
+  "/training": TrainingPage,
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 
@@ -36,6 +41,9 @@ export default function App() {
           );
         })}
         <Route path="/datasets/:id" element={<DatasetDetailPage />} />
+        <Route path="/training/experiments/:id" element={<ExperimentPage />} />
+        <Route path="/training/runs/:id" element={<RunPage />} />
+        <Route path="/training/compare" element={<ComparePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

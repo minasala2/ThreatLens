@@ -10,7 +10,7 @@ Claude updates this file at the end of every phase. The student can read it at a
 | 1 | Dataset Hub | done | 2026-10-04 | Rebuilt after audit (Copilot version had fake imports). pytest 63 passed; `npm run build` clean; live API acceptance checks; student GUI test passed 2026-10-04 (Tuesday upload 445,909 rows, folder 3,119,345 rows, OpenPhish 300, Tranco 50,000, built dataset 600 rows, survives restart). |
 | 2 | Cleaning Studio | done | 2026-10-05 | Hackathon scope. pytest 91 passed; `npm run build` clean; full CIC-IDS2017 cleaned via API (~2 min, train 1,536,509 / test 658,513 / hold-out 36, all leakage checks green, re-run identical); URL recipe on dataset #6 (0 domain overlap). Student GUI test passed 2026-10-05 (all 10 steps + Phase 1 tabs on #2). Dataset #2 `v1-clean` (version id 14) is the version Phase 3 uses. |
 | 3 | Feature Engineering | done | 2026-10-06 | Hackathon scope. pytest 134 passed; `npm run build` clean. Network fs1 (feature set #1) on #2 v1-clean: 60 of 77 features, 60 s. PhiUSIIL #14 cleaned to v1-clean (version 17, hostname only, 27 s); URL fs1 (feature set #2): 12 features + OpenPhish extra test (183 hosts), 34 s. Student GUI test passed 2026-10-06 (all 8 steps + Datasets page). Determinism rebuild (fs2) matched fs1 exactly and was deleted. Phase 4 uses feature sets #1 (network) and #2 (URL). |
-| 4 | Training Studio | not started | | |
+| 4 | Training Studio | done | 2026-10-08 | Hackathon scope. pytest 154 passed; `npm run build` clean; real-data runs via the API (network 3 models 140 s, Isolation Forest, URL 6 runs 26 s, same-seed reproduction, cancel). Student GUI test passed 2026-10-08 (all 8 steps). Text task not built (email model paused). |
 | 5 | Model Registry | not started | | |
 | 6 | Phishing Scanner | not started | | |
 | 7 | Network Analyzer | not started | | |
@@ -60,6 +60,15 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 3: subdomain_count is kept (student decision); the limitation is recorded in the feature set; Phase 4 must train with and without it (`config.ablations.without_subdomain_count`).
 - Phase 3: OpenPhish (#5) is the extra test set: 300 URLs -> 262 unique hosts -> 79 removed (registered domain in PhiUSIIL train) -> 183, phishing-only, so recall only.
 
+- Phase 4: yesterday's slow run (RF fit 290 s, test scoring 17 min, XGBoost hung 2 h) was the laptop's power settings (Energy saver, "Best Power Efficiency", sleep after 3 min). After switching to Best Performance and sleep = Never, the same code took RF fit 20.8 s / test 1.2 s, XGBoost fit 17.9 s / test 1.3 s. No threading code was changed (student decision: fix threads only if still slow).
+- Phase 4: validation is carved from TRAIN (15 %): network = the latest 15 % of each original label x source file group (time order); URL = whole registered-domain groups per class. The test split is read only after the model and threshold are frozen and scored once, in full.
+- Phase 4: Benign cap 300,000 applies to fit rows only, stratified by source file (day); every attack row is kept; validation and test are never sampled.
+- Phase 4: tld_risk is re-fitted on the fit rows only (out-of-fold), validation rows use that table, so validation labels never reach fit features.
+- Phase 4: Isolation Forest (network only) trains on Benign fit rows only; alarm threshold = 99th percentile of validation Benign anomaly scores (adjustable 90-99.99 in the wizard). It answers Benign vs Attack, reports a detection rate per original class, and cannot be compared with 4-class runs (the compare view refuses).
+- Phase 4: ROC-AUC (one-vs-rest) and thinned ROC/PR curves (<= 150 points per class) are stored for the test split only.
+- Phase 4 (model choice): Phase 6 uses the URL XGBoost WITHOUT subdomain_count (run #28, test macro-F1 0.864; 0.795 without the web.app/firebaseapp.com groups, see Known issues): it loses only 0.003 vs with the feature and avoids the PhiUSIIL subdomain shortcut. The network model (Random Forest #20, 0.861, vs XGBoost #21, 0.833) is decided in Phase 7.
+- Phase 4: hackathon cuts: SMOTE/undersampling (imbalanced-learn not installed), Quick search and Manual hyperparameters (Appendix D defaults only), text/e-mail task, DistilBERT Colab export, autoencoder, permutation importance (models' own importance used; none for Isolation Forest).
+
 ## Known issues
 
 <!-- Claude: list open bugs or limitations with the phase they belong to. -->
@@ -84,6 +93,29 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 3: fixed a Phase 2 bug found by a new test: deleting a dataset that had a cleaned version failed (HTTP 500, foreign key v1-clean -> v0-raw). The versions are now unlinked before deletion.
 - Phase 3: skipped in hackathon mode: MI ranking, correlation pruning (|r| > 0.98), histogram/heatmap explorer, live-compatible toggle, e-mail text features, WHOIS domain age. There is no "delete feature set" button.
 
+- Phase 4: PortScan F1 is low (RF 0.477, XGBoost 0.355) because of PRECISION, not recall: RF finds 88.6 % of the 555 test port scans, but 1,008 DoS/DDoS test flows are also called PortScan (precision 0.326). Phase 7's rule-based port-scan detector covers this.
+- Phase 4: URL validation macro-F1 (~0.78-0.80) is lower than test (~0.85-0.87) for every algorithm. Checked 2026-10-08 (report, not fixed): NOT unseen TLDs (unseen-suffix rows: validation 0.35 % vs test 0.27 %). Cause: two free-hosting domain groups landed in test, web.app (5,527 hosts) and firebaseapp.com (5,418), together 16.7 % of test rows, all phishing, all caught (recall 1.000). Validation's largest group is godaddysites.com (731). Without those two groups test macro-F1 is 0.800 (#12) / 0.795 (#28), the same as validation. So the honest URL estimate is ~0.80; the 0.86-0.87 test score is inflated by easy free-hosting phishing. Report both numbers.
+- Phase 4: URL Random Forest bundles are large (68-70 MB, fully grown trees on 130k rows) vs 0.7 MB for XGBoost. Matters for Phase 5/6 load time; max_depth / min_samples_leaf tuning is postponed.
+- Phase 4: Isolation Forest is weak on per-flow features: at 0.4 % false alarms it flags 12.3 % of DoS/DDoS and 0 % of BruteForce and PortScan (these look like normal single flows).
+- Phase 4: experiment #1 (2026-10-07, under power saving) stays in the list as failed (XGBoost interrupted by a restart).
+
+## Friday polish (hackathon)
+
+- Phase 4: the run page's "Flagged share per original class" chart shows no "0 %" label on zero-length bars (BruteForce, PortScan for Isolation Forest), so they look empty instead of zero.
+
 ## Experiment results (for the report)
 
 <!-- Claude: after Phase 4 and later, record the best macro-F1 per task and where the full results live. -->
+Phase 4, seed 42, test split, Appendix D defaults, class weights. Full metrics on the run pages (`/training/runs/<id>`), models in `backend/data/models/runs/<id>/`.
+
+| Task | Run | Algorithm | Test macro-F1 | Notes |
+|---|---|---|---|---|
+| network (fs #1, Benign cap 300k) | #4 | Logistic Regression | 0.581 | PortScan F1 0.069, BruteForce 0.414; 65.7 s |
+| network | #5 | **Random Forest** | **0.861** | Benign 0.998, DoS 0.981, BruteForce 0.988, PortScan 0.477; 25 s, 6 MB |
+| network | #6 | XGBoost | 0.833 | PortScan 0.355; 26.7 s, 1 MB |
+| network anomaly | #7 | Isolation Forest | 0.567 (Benign vs Attack) | 99th pct threshold; flags Benign 0.4 %, DoS 12.3 %, BruteForce 0 %, PortScan 0 % |
+| URL (fs #2) | #12 | **XGBoost** | **0.867** | without subdomain_count (#13; student re-run #28): 0.864 (-0.003); OpenPhish recall 0.847. Without web.app/firebaseapp.com test rows: 0.800 (#12), 0.795 (#28) |
+| URL | #8 | Logistic Regression | 0.866 | without (#9): 0.848 (-0.019) |
+| URL | #10 | Random Forest | 0.848 | without (#11): 0.837 (-0.011); 68 MB |
+
+Total network experiment (3 runs, 300k cap): 140 s. URL experiment (6 runs): 26 s. Re-running with the same seed reproduced every macro-F1 to 6 decimals (experiments #2/#3 vs #5; #2 vs #1 from the day before).

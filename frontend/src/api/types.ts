@@ -409,3 +409,176 @@ export interface FeatureSet extends FeatureSetSummary {
   report: FeatureSetReport;
   paths: Record<string, string>;
 }
+
+// ----- Training Studio (Phase 4) -----------------------------------------------------------------
+export type AlgorithmId = "logreg" | "random_forest" | "xgboost" | "isolation_forest";
+export type ModelKind = "classifier" | "anomaly";
+export type TrainTask = "network" | "phishing_url";
+
+export interface Algorithm {
+  id: AlgorithmId;
+  label: string;
+  description: string;
+  scaled: boolean;
+  params: Record<string, unknown>;
+  kind: ModelKind;
+  tasks: TrainTask[];
+}
+
+export interface TrainableFeatureSet {
+  id: number;
+  tag: string;
+  task: TrainTask;
+  dataset_id: number;
+  dataset_name: string;
+  version_tag: string;
+  n_features: number;
+  classes: string[];
+  has_extra_test: boolean;
+  ablation_available: boolean;
+}
+
+export interface TrainingOptions {
+  algorithms: Algorithm[];
+  feature_sets: TrainableFeatureSet[];
+  defaults: {
+    benign_cap: number;
+    seed: number;
+    imbalance: "class_weights" | "none";
+    validation_fraction: number;
+    anomaly_percentile: number;
+  };
+}
+
+export interface ExperimentIn {
+  feature_set_id: number;
+  algorithms: AlgorithmId[];
+  imbalance: "class_weights" | "none";
+  benign_cap: number | null;
+  seed: number;
+  ablation: boolean;
+  anomaly_percentile: number;
+  name?: string;
+}
+
+export interface ExperimentStarted {
+  experiment_id: number;
+  job_id: number;
+}
+
+export interface RunSummary {
+  id: number;
+  experiment_id: number;
+  algorithm: AlgorithmId;
+  algorithm_label: string;
+  kind: ModelKind;
+  variant: string; // "all" | "without_subdomain_count"
+  n_features: number;
+  status: JobStatus;
+  progress: number;
+  macro_f1: number | null;
+  threshold: number | null;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface PerClassMetric {
+  class: string;
+  precision: number;
+  recall: number;
+  f1: number;
+  support: number;
+  pr_auc: number | null;
+  roc_auc: number | null;
+}
+
+export type CurvePoint = [number, number];
+
+export interface SplitMetrics {
+  per_class: PerClassMetric[];
+  macro_f1: number;
+  weighted_f1: number;
+  accuracy: number;
+  pr_auc: number | null;
+  roc_auc: number | null;
+  confusion: { labels: string[]; counts: number[][]; normalised: number[][] };
+  rows: number;
+  curves?: Record<string, { roc: CurvePoint[]; pr: CurvePoint[] } | null>;
+}
+
+export interface DetectionRow {
+  class: string;
+  rows: number;
+  flagged: number;
+  rate: number | null;
+}
+
+export interface RunMetrics {
+  test?: SplitMetrics;
+  validation?: SplitMetrics;
+  fit_macro_f1?: number | null;
+  threshold_validation_f1?: number | null;
+  threshold_rule?: string;
+  detection_by_class?: DetectionRow[];
+  extra_test?: { name: string | null; rows: number; caught: number; recall: number; note: string } | null;
+  feature_importance?: { feature: string; importance: number }[];
+  train_seconds?: number;
+  inference_ms_per_1000?: number;
+  model_size_bytes?: number;
+}
+
+export interface Run extends RunSummary {
+  task: TrainTask;
+  experiment_name: string;
+  feature_set_id: number;
+  classes: string[];
+  feature_names: string[];
+  params: Record<string, unknown>;
+  metrics: RunMetrics;
+  durations: Record<string, number>;
+  artifacts_path: string | null;
+  job_id: number | null;
+  settings: ExperimentSettings;
+}
+
+export interface ExperimentSettings {
+  algorithms: AlgorithmId[];
+  imbalance: "class_weights" | "none";
+  seed: number;
+  benign_cap: number | null;
+  ablation: boolean;
+  validation_fraction: number;
+  anomaly_percentile?: number | null;
+}
+
+export interface ExperimentSummary {
+  id: number;
+  name: string;
+  task: TrainTask;
+  feature_set_id: number;
+  feature_set_tag: string;
+  dataset_name: string;
+  settings: ExperimentSettings;
+  job_id: number | null;
+  job_status: JobStatus | null;
+  created_at: string;
+  runs: RunSummary[];
+}
+
+export interface Experiment extends ExperimentSummary {
+  report: {
+    validation?: string;
+    cap?: Record<string, unknown>;
+    tld_risk?: string;
+    rows?: Record<string, Record<string, number>>;
+    checks?: LeakageCheck[];
+  };
+  ablation: {
+    algorithm: AlgorithmId;
+    algorithm_label: string;
+    with_feature: number | null;
+    without_feature: number | null;
+    drop: number | null;
+  }[];
+}

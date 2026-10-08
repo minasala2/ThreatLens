@@ -1,5 +1,6 @@
 # --- Data, models and datasets (can be GBs; never commit) ---
 backend/data/
+backend/data/models/
 *.joblib
 *.parquet
 *.pcap

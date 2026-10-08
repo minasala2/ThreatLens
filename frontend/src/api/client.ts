@@ -8,6 +8,10 @@ import type {
   DatasetPatch,
   DatasetProfile,
   DatasetSummary,
+  Experiment,
+  ExperimentIn,
+  ExperimentStarted,
+  ExperimentSummary,
   FeatureSet,
   FeatureSetStarted,
   FeatureSetSummary,
@@ -18,7 +22,9 @@ import type {
   Preset,
   Preview,
   Recipe,
+  Run,
   Started,
+  TrainingOptions,
   UploadInit,
 } from "./types";
 
@@ -118,6 +124,14 @@ export const api = {
       version_id: versionId,
       extra_test_dataset_id: extraTestDatasetId ?? null,
     }),
+
+  // ----- Training Studio -----
+  trainingOptions: () => request<TrainingOptions>("/training/options"),
+  startExperiment: (body: ExperimentIn) => post<ExperimentStarted>("/experiments", body),
+  listExperiments: () => request<ExperimentSummary[]>("/experiments"),
+  getExperiment: (id: number) => request<Experiment>(`/experiments/${id}`),
+  getRun: (id: number) => request<Run>(`/runs/${id}`, {}, 30_000),
+  compareRuns: (ids: number[]) => request<Run[]>(`/runs/compare?ids=${ids.join(",")}`, {}, 30_000),
 
   // ----- Chunked upload (see lib/upload.ts) -----
   uploadInit: (filename: string, size_bytes: number) =>

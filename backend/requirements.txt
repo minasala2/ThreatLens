@@ -16,6 +16,11 @@ pandas>=2.2,<4      # tested with 3.0
 pyarrow>=17,<26     # tested with 25
 tldextract>=5.3,<6  # registered domain for the URL group split (bundled suffix list, offline)
 
+# Machine learning (Phase 4)
+scikit-learn>=1.5,<2   # tested with 1.9
+xgboost>=2.1,<4        # tested with 3.2
+joblib>=1.4,<2         # saves the trained Pipeline (compress=3)
+
 # Tests
 pytest>=8.3,<9
 httpx2>=2.13,<3   # used by FastAPI's TestClient (starlette 1.x prefers httpx2 over httpx)

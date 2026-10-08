@@ -15,7 +15,11 @@ from app.config import get_settings
 from app.db import get_session
 from app.jobs import runner
 from app.jobs.datasets import dataset_dir
+from app.jobs.training import run_dir
 from app.models.dataset import DS_BUSY_STATUSES, DS_QUEUED, DS_READY, Dataset, DatasetVersion
+from app.models.experiment import Experiment, Run
+from app.models.feature_set import FeatureSet
+from app.models.job import QUEUED, RUNNING, Job
 from app.schemas.dataset import (
     BuildPhishingIn,
     DatasetOut,
@@ -176,6 +180,17 @@ def delete_dataset(dataset_id: int, session: Session = Depends(get_session)) -> 
     ds = _get_or_404(session, dataset_id)
     if ds.status in DS_BUSY_STATUSES:
         raise HTTPException(status_code=409, detail="A job is still working on this dataset. Cancel it first.")
+    # Experiments hang off this dataset's feature sets; the database deletes their rows with it,
+    # but the trained model files must be removed by us, and never while a run is training.
+    experiments = session.scalars(
+        select(Experiment).join(FeatureSet, FeatureSet.id == Experiment.feature_set_id)
+        .join(DatasetVersion, DatasetVersion.id == FeatureSet.dataset_version_id)
+        .where(DatasetVersion.dataset_id == ds.id)
+    ).all()
+    job_ids = [e.job_id for e in experiments if e.job_id]
+    if job_ids and session.scalars(select(Job).where(Job.id.in_(job_ids), Job.status.in_([QUEUED, RUNNING]))).first():
+        raise HTTPException(status_code=409, detail="A model is training on this dataset. Cancel the experiment first.")
+    run_ids = session.scalars(select(Run.id).where(Run.experiment_id.in_([e.id for e in experiments]))).all()
     data_root = get_settings().data_dir.resolve()
     folder = dataset_dir(ds.id).resolve()
     if folder.is_relative_to(data_root):  # never delete anything outside backend/data/
@@ -190,6 +205,8 @@ def delete_dataset(dataset_id: int, session: Session = Depends(get_session)) -> 
     session.flush()
     session.delete(ds)
     session.commit()
+    for run_id in run_ids:
+        shutil.rmtree(run_dir(run_id), ignore_errors=True)
 
 
 @router.post("/{dataset_id}/profile", response_model=StartedOut, status_code=201)

@@ -18,8 +18,9 @@ from app.db import init_db
 from app.jobs import runner
 from app.logging_config import setup_logging
 from app.jobs.datasets import mark_stale_datasets
+from app.jobs.training import mark_stale_runs
 from app.services.ingest import configure_arrow
-from app.routers import cleaning, datasets, feature_sets, health, jobs, settings as settings_router, uploads
+from app.routers import cleaning, datasets, feature_sets, health, jobs, settings as settings_router, training, uploads
 
 logger = logging.getLogger("threatlens")
 settings = get_settings()
@@ -33,6 +34,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
     runner.mark_stale_jobs()
     mark_stale_datasets()
+    mark_stale_runs()
     runner.start()
     logger.info("ThreatLens %s started. Data folder: %s", settings.version, settings.data_dir)
     yield
@@ -78,5 +80,6 @@ app.include_router(jobs.router, prefix="/api")
 app.include_router(datasets.router, prefix="/api")
 app.include_router(cleaning.router, prefix="/api")
 app.include_router(feature_sets.router, prefix="/api")
+app.include_router(training.router, prefix="/api")
 app.include_router(uploads.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")
