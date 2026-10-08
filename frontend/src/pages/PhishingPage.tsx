@@ -96,7 +96,7 @@ export function PhishingPage() {
   const onReset = () =>
     reset.mutate(confirmText, {
       onSuccess: (r) => {
-        toast.success(`Deleted ${r.scans_deleted} scans and ${r.alerts_deleted} alerts. Models and datasets were not touched.`);
+        toast.success(`Deleted ${r.scans_deleted} scans, ${r.alerts_deleted} alerts and ${r.analyses_deleted} network analyses. Models, datasets and the demo scenario were not touched.`);
         setResult(null);
         setResetOpen(false);
         setConfirmText("");
@@ -186,8 +186,8 @@ export function PhishingPage() {
       {resetOpen && (
         <Modal title="Reset demo data" onClose={() => setResetOpen(false)}>
           <p className="text-sm">
-            This deletes <strong>every scan in the history and every alert</strong>. Models, datasets and the registry are
-            not touched. It cannot be undone.
+            This deletes <strong>every scan in the history, every alert (phishing and network) and every network
+            analysis</strong>. Models, datasets, the registry and the exported demo scenario are not touched. It cannot be undone.
           </p>
           <label className="mt-3 flex flex-col gap-1 text-sm">
             <span className="text-xs text-slate-500">Type DELETE to confirm</span>

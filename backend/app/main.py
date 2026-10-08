@@ -20,7 +20,7 @@ from app.logging_config import setup_logging
 from app.jobs.datasets import mark_stale_datasets
 from app.jobs.training import mark_stale_runs
 from app.services.ingest import configure_arrow
-from app.routers import cleaning, datasets, feature_sets, health, jobs, models, scan, settings as settings_router, training, uploads
+from app.routers import cleaning, datasets, feature_sets, health, jobs, models, network, scan, settings as settings_router, training, uploads
 
 logger = logging.getLogger("threatlens")
 settings = get_settings()
@@ -83,5 +83,6 @@ app.include_router(feature_sets.router, prefix="/api")
 app.include_router(training.router, prefix="/api")
 app.include_router(models.router, prefix="/api")
 app.include_router(scan.router, prefix="/api")
+app.include_router(network.router, prefix="/api")
 app.include_router(uploads.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")

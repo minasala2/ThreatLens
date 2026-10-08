@@ -97,3 +97,4 @@ class ResetIn(BaseModel):
 class ResetOut(BaseModel):
     scans_deleted: int
     alerts_deleted: int
+    analyses_deleted: int = 0

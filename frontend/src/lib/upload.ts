@@ -12,6 +12,17 @@ export async function uploadFile(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<Started> {
+  // Dataset Hub: the finished upload becomes a new dataset.
+  return uploadThen(file, onProgress, signal, (uploadId) => api.uploadComplete(uploadId));
+}
+
+/** Send all chunks, then hand the upload id to `finish` (e.g. the Network Analyzer starts an analysis). */
+export async function uploadThen<T>(
+  file: File,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+  finish: (uploadId: string) => Promise<T>,
+): Promise<T> {
   const init = await api.uploadInit(file.name, file.size);
   try {
     for (let index = 0; index < init.total_chunks; index++) {
@@ -20,7 +31,7 @@ export async function uploadFile(
       await sendWithRetry(init.upload_id, index, chunk, signal);
       onProgress((index + 1) / init.total_chunks);
     }
-    return await api.uploadComplete(init.upload_id);
+    return await finish(init.upload_id);
   } catch (error) {
     // Tell the server to throw away the half-finished file (best effort).
     void api.uploadAbort(init.upload_id).catch(() => undefined);

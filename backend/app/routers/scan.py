@@ -12,7 +12,7 @@ from app.db import get_session
 from app.ml import inference
 from app.models.scan import ALERT_SOURCES, Alert, ScanResult
 from app.schemas.scan import AlertOut, ResetIn, ResetOut, ScanOut, ScanUrlIn
-from app.services import intel, scanner
+from app.services import intel, network_analyzer, scanner
 
 router = APIRouter(tags=["scanner"])
 
@@ -76,7 +76,8 @@ def history(limit: int = Query(50, ge=1, le=500), session: Session = Depends(get
 
 @router.post("/scan/reset", response_model=ResetOut)
 def reset_demo(body: ResetIn, session: Session = Depends(get_session)) -> dict[str, int]:
-    """Demo hygiene: delete ALL scan history and ALL alerts. Never models, datasets or the registry.
+    """Demo hygiene: delete ALL scan history, ALL alerts and ALL network analyses (Phase 7, with
+    their per-flow result files). Never models, datasets, the registry or the exported scenario.
 
     Alerts go first (they point at scans). Requires {"confirm": "DELETE"} so a stray click or a
     wrong request cannot wipe the history.
@@ -87,8 +88,9 @@ def reset_demo(body: ResetIn, session: Session = Depends(get_session)) -> dict[s
     scans = session.scalar(select(func.count()).select_from(ScanResult)) or 0
     session.execute(delete(Alert))
     session.execute(delete(ScanResult))
+    analyses = network_analyzer.delete_all(session)
     session.commit()
-    return {"scans_deleted": scans, "alerts_deleted": alerts}
+    return {"scans_deleted": scans, "alerts_deleted": alerts, "analyses_deleted": analyses}
 
 
 @router.get("/scan/{scan_id}", response_model=ScanOut)

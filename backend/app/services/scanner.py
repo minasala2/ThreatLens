@@ -28,20 +28,19 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ml import inference
 from app.models.model_record import SLOT_URL
 from app.models.scan import Alert, ScanResult
-from app.services import explain, intel, reputation
+from app.services import alerts, explain, intel, reputation
+from app.services.alerts import SEVERITY_ORDER
 from app.services.features.hosts import is_ip, is_valid_host, normalise_host
 from app.services.features.url import extract_host_features
 
 SAFE_BELOW = 0.40
 MAX_URL_LENGTH = 2048
 EARLIEST_EVENT = datetime(2000, 1, 1)
-SEVERITY_ORDER = ("low", "medium", "high", "critical")
 DEDUP_WINDOW = timedelta(hours=1)
 SAFE_WELL_KNOWN = "Safe (well-known domain)"
 PHISHING_LISTED = "Phishing (OpenPhish listed)"
@@ -70,8 +69,7 @@ def severity_for(score: float, minimum: str = "medium") -> str:
     Phishing alerts are at least medium (student decision B): with the threshold near 0.46 a
     real Phishing verdict would otherwise often be "low" and sink to the bottom of the list.
     """
-    band = "critical" if score >= 0.9 else "high" if score >= 0.75 else "medium" if score >= 0.5 else "low"
-    return max(band, minimum, key=SEVERITY_ORDER.index)
+    return alerts.higher_severity(alerts.severity_band(score), minimum)
 
 
 def final_decision(verdict: str, intel_status: str, trusted: bool) -> tuple[str, str]:
@@ -207,26 +205,19 @@ def merge_triggers(old: str, new: str) -> str:
 def _matching_alert(session: Session, scan: ScanResult) -> Alert | None:
     """The newest phishing alert for the same host_ip + hostname whose [first_seen, last_seen]
     is within 1 hour of this event (a missing host_ip only matches a missing host_ip)."""
-    query = select(Alert).where(Alert.source == "phishing", Alert.alert_type == "phishing_url")
-    query = query.where(Alert.host_ip.is_(None) if scan.host_ip is None else Alert.host_ip == scan.host_ip)
-    for alert in session.scalars(query.order_by(Alert.id.desc())):
-        if (alert.evidence or {}).get("hostname") != scan.hostname:
-            continue
-        first = alert.first_seen or alert.event_time
-        last = alert.last_seen or alert.event_time
-        if first - DEDUP_WINDOW <= scan.event_time <= last + DEDUP_WINDOW:
-            return alert
-    return None
+    return alerts.find_open_alert(
+        session, source="phishing", alert_type="phishing_url", host_ip=scan.host_ip,
+        start=scan.event_time, end=scan.event_time, window=DEDUP_WINDOW,
+        same=lambda alert: (alert.evidence or {}).get("hostname") == scan.hostname,
+    )
 
 
 def _add_hit(alert: Alert, scan: ScanResult, trigger: str) -> None:
     """Repeat click: count it, widen the time span, keep the strongest score and severity."""
     alert.hit_count = (alert.hit_count or 1) + 1
-    alert.first_seen = min(alert.first_seen or alert.event_time, scan.event_time)
-    alert.last_seen = max(alert.last_seen or alert.event_time, scan.event_time)
-    alert.event_time = alert.first_seen  # Phase 8 correlates from the FIRST click
+    alerts.widen(alert, scan.event_time, scan.event_time)  # event_time stays the FIRST click
     alert.score = max(alert.score, scan.probability)
-    alert.severity = max(alert.severity, severity_for(alert.score), key=SEVERITY_ORDER.index)
+    alert.severity = alerts.higher_severity(alert.severity, severity_for(alert.score))
     evidence = dict(alert.evidence or {})  # new dict so SQLAlchemy sees the JSON change
     evidence["trigger"] = merge_triggers(evidence.get("trigger", trigger), trigger)
     evidence["scan_ids"] = [*evidence.get("scan_ids", [alert.scan_id]), scan.id]

@@ -53,6 +53,17 @@ class Settings(BaseSettings):
     phishtank_app_key: str = ""
     urlhaus_auth_key: str = ""
 
+    # --- Network Analyzer (Phase 7) ---
+    # The network ThreatLens protects, like Snort/Suricata's HOME_NET. An alert's host_ip is the
+    # endpoint inside it. Default = the CIC-IDS2017 victim LAN; 172.16.0.1 (the CIC firewall/NAT
+    # the attacks come through) is deliberately OUTSIDE, so attacks map to their victim.
+    # Override in backend/.env, e.g. THREATLENS_HOME_NET='["192.168.1.0/24", "10.0.0.0/8"]'.
+    home_net: list[str] = ["192.168.10.0/24"]
+    # An ML episode (same class + host + source, gaps <= 5 min) becomes an alert only with at
+    # least this many flows. One odd flow is a weak signal; the flow stays visible as flagged.
+    # Rule alerts are not affected (a rule already needs > 20 or > 50 flows per minute).
+    ml_alert_min_flows: int = 5
+
     def model_post_init(self, __context: object) -> None:
         # A relative data_dir (e.g. "data" in .env) is relative to backend/, not the shell's cwd.
         if not self.data_dir.is_absolute():
@@ -68,7 +79,7 @@ class Settings(BaseSettings):
 
     def ensure_dirs(self) -> None:
         """Create the git-ignored data folders on first run."""
-        for sub in ("uploads", "datasets", "models", "reports", "logs"):
+        for sub in ("uploads", "datasets", "models", "reports", "logs", "analyses", "scenarios"):
             (self.data_dir / sub).mkdir(parents=True, exist_ok=True)
 
 

@@ -6,8 +6,9 @@ Two different clocks on purpose:
   with no time-zone conversion, so a replayed CIC-IDS2017 event typed as "2017-07-07 15:20"
   lines up with the dataset's own naive timestamps. Phase 8 correlates on event_time only.
 
-Alert is shared by every detector: the phishing scanner now, the network analyzer in Phase 7
-(source "ids", "ids-anomaly", "ids-rule"). Phase 8 matches a phishing alert's `host_ip` against
+Alert is shared by every detector: the phishing scanner (source "phishing") and the network
+analyzer (Phase 7: "ids-ml" for the model, "ids-rule" for the rules; "ids-anomaly" is reserved).
+Phase 8 treats every source starting with "ids" as a network alert. Phase 8 matches a phishing alert's `host_ip` against
 a network alert's `src_ip` OR `dst_ip` inside a time window, hence the (host_ip, event_time) index.
 """
 
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, utcnow
 
-ALERT_SOURCES = ("phishing", "ids", "ids-anomaly", "ids-rule")
+ALERT_SOURCES = ("phishing", "ids-ml", "ids-anomaly", "ids-rule")
 SEVERITIES = ("low", "medium", "high", "critical")
 ALERT_STATUSES = ("new", "acknowledged", "resolved", "false_positive")
 VERDICTS = ("Safe", "Suspicious", "Phishing")
@@ -60,7 +61,8 @@ class Alert(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source: Mapped[str] = mapped_column(String(20), index=True)  # one of ALERT_SOURCES
-    alert_type: Mapped[str] = mapped_column(String(40), index=True)  # phishing_url | DoS/DDoS | BruteForce | PortScan
+    # phishing_url | ML class (DoS/DDoS, BruteForce, PortScan) | rule name (port_scan, brute_force)
+    alert_type: Mapped[str] = mapped_column(String(40), index=True)
     severity: Mapped[str] = mapped_column(String(10), index=True)
     score: Mapped[float] = mapped_column(Float)  # 0-1
     title: Mapped[str] = mapped_column(String(300))

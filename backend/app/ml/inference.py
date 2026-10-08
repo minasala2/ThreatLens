@@ -36,7 +36,7 @@ from app.services.cleaning.network import non_finite_rows
 from app.services.features.tld_risk import apply_tld_risk
 from app.services.features.url import extract_host_features
 
-MAX_ROWS = 10_000  # per request; Phase 7 sends big flow files in chunks
+MAX_ROWS = 10_000  # per API request; Phase 7 scores big flow files with predict_frame
 
 
 class SchemaMismatch(ValueError):
@@ -209,6 +209,42 @@ def predict_with(model: LoadedModel, columns: list[str], rows: list[list[Any]]) 
         "classes": model.metadata["classes"], "threshold": model.metadata.get("threshold"),
         "scored": int((~bad).sum()), "skipped": int(bad.sum()), "results": results,
     }
+
+
+@dataclass
+class FramePrediction:
+    """Arrays, one entry per input row. Not-scored rows: label None, index -1, score/proba NaN."""
+
+    labels: np.ndarray  # object: class name or None
+    label_index: np.ndarray  # int: position in metadata["classes"], -1 = not scored
+    scores: np.ndarray  # float: the same "score" predict_with returns
+    proba: np.ndarray  # (rows, classes) float
+    not_scored: np.ndarray  # bool
+
+
+def predict_frame(model: LoadedModel, frame: pd.DataFrame) -> FramePrediction:
+    """`predict_with` for big frames (Phase 7 analyses 658k flows): the SAME checks (exact
+    column list in order, Infinity/NaN rows not scored) and the same scores, but numpy arrays
+    instead of one dict per row. A test checks both give identical labels and scores."""
+    columns = list(frame.columns)
+    check_columns(columns, model.metadata)
+    X = frame.astype("float64").reset_index(drop=True)
+    bad = non_finite_rows(X, columns)
+    classes: list[str] = model.metadata["classes"]
+    n = len(X)
+    labels = np.full(n, None, dtype=object)
+    index = np.full(n, -1, dtype=np.int64)
+    scores = np.full(n, np.nan)
+    proba = np.full((n, len(classes)), np.nan)
+    if (~bad).any():
+        names, p = bundle.predict(model.pipeline, model.metadata, X[~bad])
+        idx = np.array([classes.index(name) for name in names], dtype=np.int64)
+        if model.metadata.get("kind") == "anomaly" or len(classes) == 2:
+            row_scores = p[:, 1]
+        else:
+            row_scores = p[np.arange(len(idx)), idx]
+        labels[~bad], index[~bad], scores[~bad], proba[~bad] = names, idx, row_scores, p
+    return FramePrediction(labels, index, scores, proba, bad)
 
 
 def predict(slot: str, columns: list[str], rows: list[list[Any]]) -> dict[str, Any]:

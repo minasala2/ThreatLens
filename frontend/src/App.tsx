@@ -10,6 +10,7 @@ import { DatasetsPage } from "./pages/DatasetsPage";
 import { ExperimentPage } from "./pages/ExperimentPage";
 import { FeaturesPage } from "./pages/FeaturesPage";
 import { ModelsPage } from "./pages/ModelsPage";
+import { NetworkAnalyzerPage } from "./pages/NetworkAnalyzerPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PhishingPage } from "./pages/PhishingPage";
 import { RunPage } from "./pages/RunPage";
@@ -26,6 +27,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/training": TrainingPage,
   "/models": ModelsPage,
   "/phishing": PhishingPage,
+  "/network": NetworkAnalyzerPage, // Phase 7: Mode A (flow files) only
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 

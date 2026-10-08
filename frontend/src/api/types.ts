@@ -721,3 +721,147 @@ export interface ScanUrlInput {
   host_ip?: string | null;
   event_time?: string | null;
 }
+
+// ----- Network Analyzer (Phase 7) -----
+
+export type AnalysisSource = "upload" | "test_split" | "scenario";
+export type AnalysisStatus = "queued" | "running" | "done" | "failed";
+
+export interface NetworkAnalysisSummary {
+  id: number;
+  source: AnalysisSource;
+  source_name: string;
+  status: AnalysisStatus;
+  job_id: number | null;
+  model_id: number | null;
+  model_name: string;
+  create_alerts: boolean;
+  rows_total: number;
+  rows_scored: number;
+  rows_not_scored: number;
+  rows_flagged: number;
+  error: string | null;
+  created_at: string;
+}
+
+export interface AnalysisMetrics extends Partial<SplitMetrics> {
+  macro_f1: number;
+  evaluated_rows: number;
+  out_of_scope_labels: Record<string, number>;
+  not_scored_labelled: number;
+  classes_present?: string[];
+  note?: string;
+}
+
+export interface RuleSource {
+  src: string;
+  windows: number;
+  peak: number;
+  peak_window: string;
+  flows: number;
+  flows_by_label: Record<string, number>;
+}
+
+export interface RuleResult {
+  threshold: number;
+  measure: "ports" | "flows";
+  windows: number;
+  sources: RuleSource[];
+  source_count: number;
+  flows: number;
+  flows_by_label: Record<string, number>;
+}
+
+export interface RuleSummary {
+  window_seconds: number;
+  port_scan: RuleResult;
+  brute_force: RuleResult;
+  notes: string[];
+}
+
+export interface TimelinePoint {
+  t: string;
+  rule_hits: number;
+  [cls: string]: number | string;
+}
+
+export interface TopSource {
+  src: string;
+  flagged: number;
+  flows: number;
+  classes: Record<string, number>;
+  rule_hits: number;
+}
+
+export interface AnalysisAlerts {
+  enabled: boolean;
+  episodes: {
+    total: number;
+    by_type: Record<string, number>;
+    brute_force_folded_into_scans: number;
+    ml_min_flows: number;
+    ml_below_minimum: number;
+    ml_below_minimum_flows: number;
+    ml_below_minimum_by_type: Record<string, number>;
+  };
+  // Labelled files only: per TRUE attack class, flows in an alert / below the minimum / missed by the model.
+  attack_coverage: Record<string, { flows: number; in_alert: number; below_minimum: number; model_missed: number }> | null;
+  home_net: string[];
+  created: number[];
+  extended: number[];
+}
+
+export interface NetworkAnalysis extends NetworkAnalysisSummary {
+  metrics: AnalysisMetrics | null;
+  rule_summary: RuleSummary | Record<string, never>;
+  summary: {
+    class_counts?: Record<string, number>;
+    has_labels?: boolean;
+    label_counts?: Record<string, number>;
+    time_range?: [string, string];
+    timeline?: { bucket: "minute" | "hour"; points: TimelinePoint[] };
+    top_sources?: TopSource[];
+    alerts?: AnalysisAlerts;
+  };
+}
+
+export interface FlowRow {
+  row: number;
+  time: string;
+  src: string;
+  sport: number;
+  dst: string;
+  dport: number;
+  proto: number;
+  duration: number | null;
+  pred: string | null;
+  conf: number | null;
+  rule_hits: string;
+  orig_label: string | null;
+  flagged: boolean;
+}
+
+export interface FlowPage {
+  total: number;
+  page: number;
+  size: number;
+  rows: FlowRow[];
+}
+
+export interface ScenarioReport {
+  name: string;
+  source: string;
+  victim: string;
+  window: [string, string];
+  rows: number;
+  by_split: Record<string, number>;
+  by_label: Record<string, number>;
+  by_split_label: { split: string; label: string; rows: number }[];
+  victim_as_source: number;
+  victim_as_destination: number;
+  port_scan_windows: number;
+  peak_ports_per_minute: number;
+  peak_minute: string | null;
+  train_share: number;
+  note: string;
+}

@@ -16,18 +16,23 @@ import type {
   FeatureSetStarted,
   FeatureSetSummary,
   FeatureSource,
+  FlowPage,
   Health,
   EligibleRun,
   Job,
   JobSummary,
   ModelDetail,
   ModelRecord,
+  NetworkAnalysis,
+  NetworkAnalysisSummary,
+  AnalysisSource,
   Preset,
   Preview,
   Recipe,
   Run,
   ScanResult,
   ScanUrlInput,
+  ScenarioReport,
   Started,
   ThresholdCurve,
   ThresholdPoint,
@@ -144,7 +149,22 @@ export const api = {
   scanUrl: (input: ScanUrlInput) => post<ScanResult>("/scan/url", input),
   scanHistory: (limit = 50) => request<ScanResult[]>(`/scan/history?limit=${limit}`),
   resetScans: (confirm: string) =>
-    post<{ scans_deleted: number; alerts_deleted: number }>("/scan/reset", { confirm }),
+    post<{ scans_deleted: number; alerts_deleted: number; analyses_deleted: number }>("/scan/reset", { confirm }),
+
+  // ----- Network Analyzer -----
+  startAnalysis: (body: { source: AnalysisSource; upload_id?: string; create_alerts: boolean }) =>
+    post<{ analysis_id: number; job_id: number }>("/network/analyses", body),
+  listAnalyses: () => request<NetworkAnalysisSummary[]>("/network/analyses"),
+  getAnalysis: (id: number) => request<NetworkAnalysis>(`/network/analyses/${id}`, {}, 30_000),
+  analysisFlows: (id: number, q: { flaggedOnly: boolean; pred: string; rule: boolean; page: number; size: number }) =>
+    request<FlowPage>(
+      `/network/analyses/${id}/flows?flagged_only=${q.flaggedOnly}&rule=${q.rule}&page=${q.page}&size=${q.size}` +
+        (q.pred ? `&pred=${encodeURIComponent(q.pred)}` : ""),
+      {},
+      30_000,
+    ),
+  scenarioReport: () => request<{ report: ScenarioReport | null }>("/network/scenario"),
+  exportScenario: () => post<{ job_id: number }>("/network/scenario/export"),
 
   // ----- Model Registry -----
   listModels: () => request<ModelRecord[]>("/models"),
