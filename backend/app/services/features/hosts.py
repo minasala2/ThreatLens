@@ -33,6 +33,10 @@ def normalise_host(raw: object) -> str | None:
     text = str(raw).strip() if raw is not None else ""
     if not text:
         return None
+    if is_ip(text):
+        # A bare IPv6 such as '2001:db8::1' would otherwise be read as host '2001' + port.
+        # Matters because the feature extractor normalises an already-normalised host again.
+        return text.lower()
     if "://" not in text:
         text = "http://" + text
     try:

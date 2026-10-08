@@ -28,7 +28,7 @@ export interface NavItem {
 }
 
 /** The phase that has been built so far. Pages with phase <= this are real pages. */
-export const CURRENT_PHASE = 5;
+export const CURRENT_PHASE = 6;
 
 export const NAV_ITEMS: NavItem[] = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 8, description: "Live overview of alerts, incidents and detections." },
@@ -37,7 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: "/features", label: "Features", icon: SlidersHorizontal, phase: 3, description: "Feature sets for network, URL and email tasks, with explorer charts." },
   { path: "/training", label: "Training", icon: Brain, phase: 4, description: "Train several algorithms, watch progress and compare results." },
   { path: "/models", label: "Models", icon: Boxes, phase: 5, description: "Register trained runs, activate one model per slot, tune the URL threshold." },
-  { path: "/phishing", label: "Phishing Scanner", icon: Fish, phase: 6, description: "Scan URLs and emails and see the verdict with reasons." },
+  { path: "/phishing", label: "Phishing Scanner", icon: Fish, phase: 6, description: "Scan a URL and see the verdict, the reasons and the OpenPhish result." },
   { path: "/network", label: "Network Analyzer", icon: Network, phase: 7, description: "Analyse flow CSVs and PCAPs for DoS/DDoS, brute force and port scans." },
   { path: "/alerts", label: "Alerts", icon: AlertTriangle, phase: 8, description: "Triage alerts raised by the detectors." },
   { path: "/incidents", label: "Incidents", icon: ShieldAlert, phase: 8, description: "Correlated groups of alerts about the same host." },

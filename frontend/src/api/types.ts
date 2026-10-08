@@ -654,3 +654,56 @@ export interface ThresholdCurve {
   current_threshold: number | null;
   points: ThresholdPoint[];
 }
+
+// ----- Phishing Scanner (Phase 6) -------------------------------------------------------------
+
+export type Verdict = "Safe" | "Suspicious" | "Phishing";
+export type IntelStatus = "listed" | "not_listed" | "unavailable" | "not_configured";
+
+export interface ScanReason {
+  feature: string;
+  value: number;
+  contribution: number; // log-odds; > 0 pushes towards phishing
+  direction: "phishing" | "legitimate";
+  strength: "strong" | "moderate" | "slight";
+  sentence: string;
+}
+
+export interface IntelResult {
+  provider: string;
+  name: string;
+  status: IntelStatus;
+  detail: string;
+  matched_url?: string | null;
+  feed_collected_at?: string | null;
+  feed_size?: number;
+}
+
+export interface ScanResult {
+  id: number;
+  kind: "url";
+  url: string;
+  hostname: string; // what the model actually scored
+  probability: number;
+  verdict: Verdict;
+  threshold: number;
+  safe_cutoff: number;
+  reasons: ScanReason[];
+  explanation_note: string | null;
+  notes: string[];
+  intel: Record<string, IntelResult>;
+  disagreement: string | null;
+  model_id: number | null;
+  model_name: string;
+  latency_ms: number;
+  host_ip: string | null;
+  event_time: string; // naive: the event's own clock, shown exactly as stored
+  alert_id: number | null;
+  created_at: string;
+}
+
+export interface ScanUrlInput {
+  url: string;
+  host_ip?: string | null;
+  event_time?: string | null;
+}

@@ -26,6 +26,8 @@ import type {
   Preview,
   Recipe,
   Run,
+  ScanResult,
+  ScanUrlInput,
   Started,
   ThresholdCurve,
   ThresholdPoint,
@@ -137,6 +139,10 @@ export const api = {
   getExperiment: (id: number) => request<Experiment>(`/experiments/${id}`),
   getRun: (id: number) => request<Run>(`/runs/${id}`, {}, 30_000),
   compareRuns: (ids: number[]) => request<Run[]>(`/runs/compare?ids=${ids.join(",")}`, {}, 30_000),
+
+  // ----- Phishing Scanner -----
+  scanUrl: (input: ScanUrlInput) => post<ScanResult>("/scan/url", input),
+  scanHistory: (limit = 50) => request<ScanResult[]>(`/scan/history?limit=${limit}`),
 
   // ----- Model Registry -----
   listModels: () => request<ModelRecord[]>("/models"),

@@ -6,5 +6,6 @@ from app.models.experiment import Experiment, Run
 from app.models.feature_set import FeatureSet
 from app.models.job import Job
 from app.models.model_record import ModelRecord
+from app.models.scan import Alert, ScanResult
 
-__all__ = ["AppSetting", "Dataset", "DatasetVersion", "Experiment", "FeatureSet", "Job", "ModelRecord", "Run"]
+__all__ = ["Alert", "AppSetting", "Dataset", "DatasetVersion", "Experiment", "FeatureSet", "Job", "ModelRecord", "Run", "ScanResult"]
