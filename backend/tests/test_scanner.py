@@ -186,7 +186,7 @@ def test_host_ip_and_2017_event_time_are_stored_and_one_alert_is_created(client,
                           event_time=alert.event_time, scan_id=body["id"]))
         with pytest.raises(IntegrityError):
             session.commit()
-    listed = client.get("/api/alerts", params={"source": "phishing"}).json()
+    listed = client.get("/api/alerts", params={"source": "phishing", "size": 500}).json()["items"]
     assert any(a["id"] == body["alert_id"] for a in listed)
 
 

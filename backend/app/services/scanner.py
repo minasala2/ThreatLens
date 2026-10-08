@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from app.ml import inference
 from app.models.model_record import SLOT_URL
 from app.models.scan import Alert, ScanResult
-from app.services import alerts, explain, intel, reputation
+from app.services import alerts, correlation, explain, intel, reputation
 from app.services.alerts import SEVERITY_ORDER
 from app.services.features.hosts import is_ip, is_valid_host, normalise_host
 from app.services.features.url import extract_host_features
@@ -194,6 +194,9 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
             _add_hit(alert, scan, trigger)
         scan.alert_id = alert.id
     session.commit()
+    # After the commit on purpose: the alert is saved even if correlation fails (Phase 8).
+    if scan.alert_id is not None:
+        correlation.safe_correlate(session, [scan.alert_id])
     return scan
 
 

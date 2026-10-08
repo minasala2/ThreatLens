@@ -302,7 +302,7 @@ def test_with_alerts_on_the_scan_becomes_one_rule_alert_with_its_analysis_id(cli
     assert job["status"] == "succeeded", job
     created = analysis["summary"]["alerts"]["created"]
     assert created and job["result"]["alerts_created"] == len(created)
-    alerts = [a for a in client.get("/api/alerts?limit=1000").json() if a["id"] in created]
+    alerts = [a for a in client.get("/api/alerts?size=500").json()["items"] if a["id"] in created]
     rule = [a for a in alerts if a["source"] == "ids-rule"]
     assert len(rule) == 1 and rule[0]["alert_type"] == "port_scan" and rule[0]["host_ip"] == "192.168.10.8"
     assert rule[0]["evidence"]["host_role"] == "originator" and rule[0]["evidence"]["analysis_ids"] == [analysis["id"]]

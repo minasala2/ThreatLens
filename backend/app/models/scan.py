@@ -8,8 +8,9 @@ Two different clocks on purpose:
 
 Alert is shared by every detector: the phishing scanner (source "phishing") and the network
 analyzer (Phase 7: "ids-ml" for the model, "ids-rule" for the rules; "ids-anomaly" is reserved).
-Phase 8 treats every source starting with "ids" as a network alert. Phase 8 matches a phishing alert's `host_ip` against
-a network alert's `src_ip` OR `dst_ip` inside a time window, hence the (host_ip, event_time) index.
+Phase 8 treats every source starting with "ids" as a network alert and matches a phishing alert's
+`host_ip` against a network alert's `host_ip` (originator role only) inside a time window, hence the
+(host_ip, event_time) index. Incident links live in `incident_alerts` (app/models/incident.py).
 """
 
 from __future__ import annotations
@@ -83,7 +84,7 @@ class Alert(Base):
     hit_count: Mapped[int] = mapped_column(Integer, default=1)
     first_seen: Mapped[datetime | None] = mapped_column(nullable=True)
     last_seen: Mapped[datetime | None] = mapped_column(nullable=True)
-    # Plain integer for now: the incidents table arrives in Phase 8 and SQLite cannot add a
-    # foreign key to an existing table without rebuilding it.
+    # UNUSED since Phase 8: an alert can be in several incidents, so links live in the
+    # incident_alerts table. Kept because SQLite cannot drop a column without rebuilding the table.
     incident_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)

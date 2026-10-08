@@ -1,4 +1,4 @@
-"""Phishing Scanner endpoints, plus a read-only alert list (the full Alerts page is Phase 8)."""
+"""Phishing Scanner endpoints and the demo reset. Alerts have their own router (Phase 8)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.ml import inference
-from app.models.scan import ALERT_SOURCES, Alert, ScanResult
-from app.schemas.scan import AlertOut, ResetIn, ResetOut, ScanOut, ScanUrlIn
+from app.models.incident import Incident, IncidentAlert
+from app.models.scan import Alert, ScanResult
+from app.schemas.scan import ResetIn, ResetOut, ScanOut, ScanUrlIn
 from app.services import intel, network_analyzer, scanner
 
 router = APIRouter(tags=["scanner"])
@@ -76,8 +77,8 @@ def history(limit: int = Query(50, ge=1, le=500), session: Session = Depends(get
 
 @router.post("/scan/reset", response_model=ResetOut)
 def reset_demo(body: ResetIn, session: Session = Depends(get_session)) -> dict[str, int]:
-    """Demo hygiene: delete ALL scan history, ALL alerts and ALL network analyses (Phase 7, with
-    their per-flow result files). Never models, datasets, the registry or the exported scenario.
+    """Demo hygiene: delete ALL scan history, ALL alerts, ALL incidents (Phase 8) and ALL network
+    analyses (Phase 7, with their per-flow result files). Never models, datasets, the registry or the exported scenario.
 
     Alerts go first (they point at scans). Requires {"confirm": "DELETE"} so a stray click or a
     wrong request cannot wipe the history.
@@ -86,6 +87,8 @@ def reset_demo(body: ResetIn, session: Session = Depends(get_session)) -> dict[s
         raise HTTPException(status_code=400, detail='Nothing deleted. Type DELETE to confirm.')
     alerts = session.scalar(select(func.count()).select_from(Alert)) or 0
     scans = session.scalar(select(func.count()).select_from(ScanResult)) or 0
+    session.execute(delete(IncidentAlert))  # incidents are built from alerts, so they go too
+    session.execute(delete(Incident))
     session.execute(delete(Alert))
     session.execute(delete(ScanResult))
     analyses = network_analyzer.delete_all(session)
@@ -99,14 +102,3 @@ def get_scan(scan_id: int, session: Session = Depends(get_session)) -> dict[str,
     if scan is None:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
     return scan_out(scan, alert_hits(session, [scan]))
-
-
-@router.get("/alerts", response_model=list[AlertOut])
-def list_alerts(source: str | None = None, limit: int = Query(100, ge=1, le=1000),
-                session: Session = Depends(get_session)) -> list[Alert]:
-    if source is not None and source not in ALERT_SOURCES:
-        raise HTTPException(status_code=422, detail=f"Unknown source '{source}'. Use one of: {', '.join(ALERT_SOURCES)}.")
-    query = select(Alert).order_by(Alert.id.desc()).limit(limit)
-    if source:
-        query = query.where(Alert.source == source)
-    return list(session.scalars(query).all())

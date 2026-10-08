@@ -38,7 +38,7 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.models.scan import Alert
-from app.services import alerts
+from app.services import alerts, correlation
 from app.services.network_rules import (
     BRUTE_FORCE,
     BRUTE_FORCE_MIN_FLOWS,
@@ -282,4 +282,6 @@ def save(session: Session, episodes: list[Episode], analysis_id: int, model_id: 
         session.flush()  # gives alert.id; also makes it findable by the next episode
         created.append(alert.id)
     session.commit()
+    # After the commit on purpose: the alerts are saved even if correlation fails (Phase 8).
+    correlation.safe_correlate(session, [*created, *sorted(set(extended))])
     return {"created": created, "extended": sorted(set(extended))}

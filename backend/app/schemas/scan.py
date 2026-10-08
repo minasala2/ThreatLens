@@ -86,8 +86,9 @@ class AlertOut(BaseModel):
     hit_count: int
     first_seen: datetime | None
     last_seen: datetime | None
-    incident_id: int | None
+    incident_id: int | None  # unused since Phase 8; see incident_ids
     created_at: UtcDatetime
+    incident_ids: list[int] = []  # Phase 8: filled by the alerts router (incident_alerts table)
 
 
 class ResetIn(BaseModel):

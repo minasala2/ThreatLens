@@ -64,6 +64,17 @@ class Settings(BaseSettings):
     # Rule alerts are not affected (a rule already needs > 20 or > 50 flows per minute).
     ml_alert_min_flows: int = 5
 
+    # --- Correlation (Phase 8) ---
+    # R1 possible_compromise: a host's OWN network activity (host_role "originator") that starts
+    # after a phishing click and at most this many minutes after it. Appendix G said 10 minutes;
+    # attackers usually wait before scanning (the CIC victim's scan began 52 minutes after the
+    # simulated click), so the hackathon default is 120. Change it, then press "Re-run correlation".
+    corr_r1_window_minutes: int = 120
+    # A rule-only alert not confirmed by ML is at most "medium" (Appendix G), so it also counts at
+    # most this much in an incident's combined score. Without the cap the port-scan rule's 0.93
+    # alone would push every incident to critical, whatever the phishing score.
+    corr_rule_only_score_cap: float = 0.74
+
     def model_post_init(self, __context: object) -> None:
         # A relative data_dir (e.g. "data" in .env) is relative to backend/, not the shell's cwd.
         if not self.data_dir.is_absolute():
