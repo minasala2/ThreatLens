@@ -168,7 +168,10 @@ export function PhishingPage() {
               {history.data!.map((s) => (
                 <tr key={s.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setResult(s)}>
                   <td className="py-2 pr-3 text-xs">{formatDateTime(s.created_at)}</td>
-                  <td className="max-w-[260px] truncate py-2 pr-3 font-mono text-xs" title={s.url}>{s.hostname}</td>
+                  <td className="max-w-[260px] truncate py-2 pr-3 font-mono text-xs" title={s.kind === "dns" ? "Found by live DNS watch (not typed)" : s.url}>
+                    {s.kind === "dns" && <span className="mr-1 rounded bg-sky-100 px-1 py-0.5 font-sans text-[10px] font-medium text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">live DNS</span>}
+                    {s.hostname}
+                  </td>
                   <td className="py-2 pr-3"><FinalBadge text={s.final_verdict} /></td>
                   <td className="py-2 pr-3"><VerdictBadge verdict={s.verdict} /></td>
                   <td className="py-2 pr-3 text-right tabular-nums">{(s.probability * 100).toFixed(1)}%</td>

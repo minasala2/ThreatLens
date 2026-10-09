@@ -189,7 +189,8 @@ export const api = {
   // ----- Live mode, rules only (live-lite) -----
   liveInterfaces: () => request<LiveInterfaces>("/live/interfaces", {}, 20_000), // first scapy import is slow
   liveStatus: () => request<LiveStatus>("/live/status"),
-  liveStart: (iface: string, home_net: string[]) => request<LiveStatus>("/live/start", { method: "POST", body: JSON.stringify({ iface, home_net }) }, 20_000),
+  liveStart: (iface: string, home_net: string[], watch_dns: boolean, dns_iface: string | null) =>
+    request<LiveStatus>("/live/start", { method: "POST", body: JSON.stringify({ iface, home_net, watch_dns, dns_iface }) }, 60_000), // DNS watch loads the 50k Tranco table
   liveStop: () => request<LiveStatus>("/live/stop", { method: "POST" }, 20_000),
   liveCheck: () => post<LiveStatus>("/live/check"),
 

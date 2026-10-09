@@ -681,7 +681,7 @@ export interface IntelResult {
 
 export interface ScanResult {
   id: number;
-  kind: "url";
+  kind: "url" | "dns"; // "dns" = found by live DNS watch (live-dns branch), not typed
   url: string;
   hostname: string; // what the model actually scored
   probability: number;
@@ -1021,6 +1021,7 @@ export interface LiveInterfaces {
   local_ips: string[];
   suggested_home_net: string[];
   home_net: string[];
+  default_dns_iface: string | null; // the interface with the default route (Wi-Fi)
 }
 
 export interface LiveCheckResult {
@@ -1043,4 +1044,27 @@ export interface LiveStatus {
   last_result: LiveCheckResult | null;
   error: string | null;
   check_every_s: number;
+  dns: LiveDnsStatus;
+}
+
+export interface LiveDnsFlag {
+  hostname: string;
+  score: number;
+  verdict: string;
+  at: string;
+  alert_id?: number | null; // flagged (alerted) rows only
+  scan_id?: number;
+  openphish_listed?: boolean; // needs-review rows only
+  domain?: string | null;
+}
+
+export interface LiveDnsStatus {
+  running: boolean;
+  iface: string | null;
+  host_ip: string | null;
+  counts: { queries: number; names: number; skipped: number; trusted: number; scanned: number; flagged: number; review: number; dropped: number };
+  pending: number;
+  last_flagged: LiveDnsFlag[];
+  needs_review: LiveDnsFlag[];
+  error: string | null;
 }

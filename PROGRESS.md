@@ -190,6 +190,28 @@ Status: **done.** Student GUI test passed 2026-10-09 (steps 1-8: Live tab, loopb
 - Checks: pytest 262 passed (4 new in tests/test_live.py); `npm run build` clean. Scratch DB on port 8001: phishing scan host 192.168.0.160 -> nmap -> check: 999 SYNs, 1 window, alert #4 created, incident "Possible compromise of 192.168.0.160: phishing click, then port_scan", high, 0.890189. Second nmap + automatic 60 s check: alert #4 extended, still 1 incident.
 - Known limits: fixed 60 s windows (a slow scan under 51 ports/min is missed); `nmap -g 53` style low source ports are ignored (same as file mode); uvicorn --reload stops capture when code changes.
 
+## live-dns branch (2026-10-09, built; NOT merged until the student GUI test passes)
+
+Goal: while live mode runs, score the hostnames this laptop looks up in DNS with the SAME scanner pipeline (no typing).
+
+**False-positive spike, 17:27, 3 min of normal browsing (Google, YouTube, WhatsApp Web, BBC, Al Jazeera; Edge + Chrome):** 399 DNS queries, 136 names, all from 192.168.0.160; the demo name was seen (38 queries, A + HTTPS records; browsers on the default "automatic" secure-DNS setting, which stays plain DNS with this ISP's resolver). With the Phishing Scanner's own allowlist (Tranco top 10k, private-PSL registered domain) 111 names were allowlisted and 19 scored by the model: **16 of those 19 background names would have raised a phishing alert** (plus the demo), e.g. fonts.googleapis.com 0.95, safebrowsing.googleapis.com 0.99, xpaywalletcdn-prod.azureedge.net 0.999, dotcom.bbc-reporting-api.app 0.9997, cdn.speedcurve.com 0.80. The demo host scored LOWER (0.5776) than all of them, so no threshold separates them.
+
+**Cause:** the URL model (PhiUSIIL) was trained on site HOMEPAGES; API, CDN and tracker hostnames that a browser resolves in the background were never seen in training (distribution shift). The allowlist missed them too: it uses the public suffix list WITH its private section, where googleapis.com, azureedge.net and fastly-edge.com are suffixes, so fonts.googleapis.com counted as its own unknown "domain".
+
+**Fix (student decision A1): reputation layer first, model only on unknown hosts, for DNS mode only.** ICANN registered domain (googleapis.com = Tranco #6) checked against the FULL imported Tranco list (50k); hosting platforms (config/hosting_platforms.txt) are never trusted on popularity and in DNS mode are shown as "flagged, needs review (hosting platform)" without an alert; unknown hosts go through the unchanged scanner.scan_url (kind "dns"). Manual Phishing Scanner unchanged (its 10k list is a separate cache). Cost: phishing on a subdomain of a popular non-platform domain is missed in DNS mode.
+
+**Re-check, 17:42, 5 min wider sample (Google, YouTube, WhatsApp Web, Facebook, Instagram, BBC, Rudaw, Kurdistan24, univsul.edu.iq + demo):** 507 queries, 184 names: 179 trusted, 1 skipped, 3 scanned, 1 needs review. **Would alert, excluding the demo: 1** (univsul.edu.iq 0.4672, just above the 0.4643 threshold); needs review: 1 (lh3.googleusercontent.com 0.9713); kurdistan24.net 0.4293 Suspicious (no alert); demo dropbox-share-files.com 0.5776 alert. The first sample with the new rule: 0 background alerts.
+
+**Build (17:50-17:55):** `services/live_dns.py` (triage, DNS sniffer on the default-route interface, BPF `udp dst port 53`, queue + one worker thread, session cache), `scanner.score_host` split out of `scan_url` (same steps) + `scan_url(kind="dns")`, `/api/live/start` takes `watch_dns` + `dns_iface`, status has a `dns` block; Live panel: DNS checkbox + interface picker, privacy and secure-DNS notes, six count tiles, last 10 flagged, needs-review list; Phishing Scanner history shows a "live DNS" label. Checks: pytest 267 passed (4 new in tests/test_live_dns.py + the no-send check now also covers live_dns.py); `npm run build` clean.
+
+**End-to-end on a scratch DB copy (port 8001), real Chrome/Edge DNS:** Start (DNS on Wi-Fi, 3 s incl. the 50k Tranco table) -> Chrome opens http://dropbox-share-files.com/login -> ~1 s later the panel lists dropbox-share-files.com 0.5776, alert created, host 192.168.0.160, local time, history row kind "dns" -> nmap -sT -p 1-1000 -> check: 1,004 SYNs, port_scan alert -> new incident "Possible compromise of 192.168.0.160: phishing click, then port_scan", high, 0.890189. Clean rehearsal after Reset with the automatic 60 s check: 2 incidents, because univsul.edu.iq (0.4672, a tab still open in Edge from the spike) also raised a phishing alert.
+
+**Known issues (live-dns):**
+- Background false positives are not zero: univsul.edu.iq 0.4672 (threshold 0.4643) alerts; any phishing alert on the laptop in the 120 min before the scan makes its OWN incident. Demo hygiene: Reset demo data, close other tabs, check the flagged list before nmap.
+- Correlation ignores alert status: marking an alert "false_positive" does not remove its incident (Phase 8 behaviour, unchanged; student decision pending).
+- `ipconfig /flushdns` needs an Administrator terminal on this laptop. Usually not needed: the session cache resets on Start and Chrome/Edge re-query after a few minutes.
+- DNS mode misses phishing on subdomains of popular non-platform domains (wider allowlist, decision A1). Hosting-platform hosts never alert from DNS, even if OpenPhish lists them (shown as "needs review" with the OpenPhish status).
+
 ## Experiment results (for the report)
 
 <!-- Claude: after Phase 4 and later, record the best macro-F1 per task and where the full results live. -->

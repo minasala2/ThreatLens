@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../../api/client";
-import type { LiveStatus } from "../../api/types";
+import type { LiveDnsStatus, LiveStatus } from "../../api/types";
 import { formatDateTime, formatNumber } from "../../lib/format";
 import { toast } from "../../lib/toast";
 
@@ -21,9 +21,10 @@ function inCidr(ip: string, cidr: string): boolean {
 const splitNets = (text: string) => text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 
 /**
- * Live mode, rules only (live-lite branch): pick an interface, start listening, and every 60 s
- * the port-scan rule runs on the SYN packets seen. Alerts go through the normal alert and
- * correlation code, so they appear on the Alerts page and the Dashboard.
+ * Live mode (live-lite + live-dns): pick an interface, start listening, and every 60 s the
+ * port-scan rule runs on the SYN packets seen. Optionally the DNS query names on Wi-Fi go to the
+ * phishing scanner. Alerts go through the normal alert and correlation code, so they appear on
+ * the Alerts page and the Dashboard.
  */
 export function LivePanel() {
   const client = useQueryClient();
@@ -35,17 +36,20 @@ export function LivePanel() {
   });
   const [iface, setIface] = useState("");
   const [homeText, setHomeText] = useState("");
+  const [watchDns, setWatchDns] = useState(true);
+  const [dnsIface, setDnsIface] = useState("");
 
   // Fill the form once the interface list arrives: loopback first (it is sorted first).
   useEffect(() => {
     if (!info.data) return;
     setIface((cur) => cur || info.data.interfaces[0]?.id || "");
     setHomeText((cur) => cur || info.data.home_net.join(", "));
+    setDnsIface((cur) => cur || info.data.default_dns_iface || "");
   }, [info.data]);
 
   const setStatus = (s: LiveStatus) => client.setQueryData(["live-status"], s);
   const onError = (e: Error) => toast.error(e.message);
-  const start = useMutation({ mutationFn: () => api.liveStart(iface, splitNets(homeText)), onSuccess: setStatus, onError });
+  const start = useMutation({ mutationFn: () => api.liveStart(iface, splitNets(homeText), watchDns, dnsIface || null), onSuccess: setStatus, onError });
   const stop = useMutation({ mutationFn: api.liveStop, onSuccess: setStatus, onError });
   const check = useMutation({
     mutationFn: api.liveCheck,
@@ -81,6 +85,10 @@ export function LivePanel() {
       <div className="card space-y-2 text-sm">
         <p className="flex items-start gap-2 font-medium text-indigo-800 dark:text-indigo-300">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Live mode: rules only. AI models run on flow files.
+        </p>
+        <p className="text-slate-600 dark:text-slate-400">
+          Exception: the optional DNS watch gives each new hostname this laptop looks up to the Phishing Scanner's URL
+          model, which only ever looks at a hostname anyway.
         </p>
         <p className="text-slate-600 dark:text-slate-400">
           Our models need the exact CICFlowMeter flow features; a quick live extractor would compute them differently, so
@@ -146,10 +154,45 @@ export function LivePanel() {
           )}
         </label>
 
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={watchDns} disabled={running} onChange={(e) => setWatchDns(e.target.checked)} />
+            Watch DNS for phishing (no typing needed)
+          </label>
+          {watchDns && (
+            <>
+              <label className="block">
+                <span className="mb-1 block text-xs text-slate-500">DNS interface (where your queries leave: usually Wi-Fi)</span>
+                <select className="input-field w-full max-w-xl" value={dnsIface} disabled={running} onChange={(e) => setDnsIface(e.target.value)}>
+                  {info.data?.interfaces.filter((i) => !i.loopback).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} - {i.description}{i.ips.length ? ` (${i.ips.join(", ")})` : ""}
+                      {i.id === info.data?.default_dns_iface ? " - default route" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> Privacy: only the hostname of each DNS query is
+                used. No page content, no full URL, and nothing is sent outside this laptop (OpenPhish and the popular-sites
+                list are local copies).
+              </p>
+              <p className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>
+                  Browsers with "secure DNS" on send lookups encrypted, and nothing is seen here. For the demo turn it off:
+                  Edge: edge://settings/privacy, Security, "Use secure DNS" Off. Chrome: chrome://settings/security, "Use
+                  secure DNS" Off. Avoid Firefox. If "Names seen" does not grow when you open a new site, this is why.
+                </span>
+              </p>
+            </>
+          )}
+        </fieldset>
+
         <div className="flex flex-wrap gap-2">
           {!running ? (
             <button type="button" className="btn-primary" disabled={!iface || start.isPending} onClick={() => start.mutate()}>
-              <Play className="h-4 w-4" aria-hidden /> {start.isPending ? "Starting..." : "Start"}
+              <Play className="h-4 w-4" aria-hidden /> {start.isPending ? (watchDns ? "Starting (loading popular-sites list)..." : "Starting...") : "Start"}
             </button>
           ) : (
             <>
@@ -209,6 +252,91 @@ export function LivePanel() {
           </p>
         )}
       </div>
+
+      {s?.dns && (s.dns.running || s.dns.counts.names > 0) && <DnsCard dns={s.dns} />}
+    </div>
+  );
+}
+
+const fmtScore = (p: number) => `${(p * 100).toFixed(1)}%`;
+
+/** DNS watch results: counts, the last 10 alerts, and hosting-platform hosts that need a human. */
+function DnsCard({ dns }: { dns: LiveDnsStatus }) {
+  const c = dns.counts;
+  const tiles: [string, number, string][] = [
+    ["Names seen", c.names, `${formatNumber(c.queries)} queries; each name is checked once per session`],
+    ["Popular (not scored)", c.trusted, "Domain in the Tranco list of popular sites"],
+    ["Skipped", c.skipped, "Reverse lookups (.arpa), local names, service lookups"],
+    ["Scored by the model", c.scanned, "Unknown domains: full Phishing Scanner pipeline"],
+    ["Flagged (alert)", c.flagged, "Phishing verdict or OpenPhish listed"],
+    ["Needs review", c.review, "Hosting platform flagged by the model: no alert"],
+  ];
+  return (
+    <div className="card space-y-3">
+      <h2 className="font-semibold">
+        DNS watch{" "}
+        {dns.running
+          ? <span className="text-sm font-normal text-emerald-700 dark:text-emerald-400">listening on {dns.iface}, host {dns.host_ip}</span>
+          : <span className="text-sm font-normal text-slate-500">stopped</span>}
+      </h2>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {tiles.map(([label, value, hint]) => (
+          <div key={label} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700" title={hint}>
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className="text-lg font-semibold tabular-nums">{formatNumber(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {(dns.pending > 0 || c.dropped > 0) && (
+        <p className="text-xs text-slate-500">{dns.pending} waiting for the scanner{c.dropped ? `, ${c.dropped} dropped (queue full)` : ""}.</p>
+      )}
+      {dns.error && (
+        <p className="flex items-start gap-2 text-sm text-red-700 dark:text-red-300">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {dns.error}
+        </p>
+      )}
+      <FlagTable title="Last 10 flagged hostnames (alert created)" rows={dns.last_flagged} empty="None yet." alert />
+      <FlagTable title="Flagged, needs review (hosting platform: anyone can publish there, so no alert)" rows={dns.needs_review} empty="None." />
+    </div>
+  );
+}
+
+function FlagTable({ title, rows, empty, alert = false }: { title: string; rows: LiveDnsStatus["last_flagged"]; empty: string; alert?: boolean }) {
+  return (
+    <div>
+      <h3 className="mb-1 text-sm font-medium">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="text-xs text-slate-500">{empty}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-slate-500">
+                <th className="pr-3">Time</th>
+                <th className="pr-3">Hostname</th>
+                <th className="pr-3 text-right">Score</th>
+                <th className="pr-3">Verdict</th>
+                <th>{alert ? "Alert" : "OpenPhish"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.hostname}-${r.at}`} className="border-t border-slate-100 dark:border-slate-800">
+                  <td className="pr-3 text-xs">{formatDateTime(r.at)}</td>
+                  <td className="pr-3 font-mono text-xs">{r.hostname}</td>
+                  <td className="pr-3 text-right tabular-nums">{fmtScore(r.score)}</td>
+                  <td className="pr-3 text-xs">{r.verdict}</td>
+                  <td className="text-xs">
+                    {alert
+                      ? r.alert_id ? <Link to="/alerts" className="text-indigo-600 underline dark:text-indigo-400">#{r.alert_id}</Link> : "-"
+                      : r.openphish_listed ? "listed" : "not listed"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.ml import inference
@@ -143,12 +144,9 @@ def notes_for(url: str, host: str) -> list[str]:
 
 
 # ----- the pipeline ---------------------------------------------------------------------------
-def scan_url(session: Session, url: str, host_ip: str | None = None, event_time: datetime | None = None) -> ScanResult:
-    """Scan one URL, store the result (and an alert if needed), return the stored ScanResult."""
-    started = time.perf_counter()
-    host = host_of(url)
-    when = clean_event_time(event_time)
-
+def score_host(host: str) -> tuple[inference.LoadedModel, pd.DataFrame, float, float, str]:
+    """Model step only, nothing stored: (model, feature row, P(phishing), threshold, verdict).
+    Used by scan_url and by live DNS mode for hosting-platform hosts (shown, never alerted)."""
     model = inference.get_active(SLOT_URL)  # NoActiveModel -> 409 in the router
     if model.tld_risk is None:
         raise RuntimeError(f"Model #{model.model_id} has no tld_risk table; register it again.")
@@ -159,7 +157,17 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
         raise ScanInputError(f"The model could not score this host: {scored['skipped']}")
     probability = float(scored["score"])  # P(phishing): classes are [legitimate, phishing]
     threshold = float(meta["threshold"])
-    verdict = verdict_for(probability, threshold)
+    return model, X, probability, threshold, verdict_for(probability, threshold)
+
+
+def scan_url(session: Session, url: str, host_ip: str | None = None, event_time: datetime | None = None,
+             kind: str = "url") -> ScanResult:
+    """Scan one URL, store the result (and an alert if needed), return the stored ScanResult.
+    kind "dns" = the host came from a live DNS query (live-dns branch), not from a person."""
+    started = time.perf_counter()
+    host = host_of(url)
+    when = clean_event_time(event_time)
+    model, X, probability, threshold, verdict = score_host(host)
 
     tld = extract_host_features(host)["tld"]
     explanation = explain.explain(model.pipeline, X, {"host": host, "tld": tld})
@@ -170,7 +178,7 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
     latency_ms = (time.perf_counter() - started) * 1000
 
     scan = ScanResult(
-        kind="url", url=url.strip(), input_hash=hashlib.sha256(url.strip().encode("utf-8")).hexdigest(),
+        kind=kind, url=url.strip(), input_hash=hashlib.sha256(url.strip().encode("utf-8")).hexdigest(),
         hostname=host, probability=round(probability, 6), verdict=verdict, threshold_used=threshold,
         final_verdict=final, final_basis=basis, reputation=rep,
         safe_cutoff=bands(threshold)[0],

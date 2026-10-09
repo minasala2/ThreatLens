@@ -38,7 +38,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     runner.start()
     logger.info("ThreatLens %s started. Data folder: %s", settings.version, settings.data_dir)
     yield
-    live.capture.stop()  # live-lite: release the adapter before exit
+    live.watcher.stop()  # live-dns: release the adapters before exit
+    live.capture.stop()
     runner.shutdown()
     logger.info("ThreatLens stopped")
 

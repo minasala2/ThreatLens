@@ -9,11 +9,12 @@ import ast
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select
 
 from app.models.incident import Incident
 from app.models.scan import Alert
-from app.services import correlation, live_capture
+from app.services import correlation, live_capture, live_dns
 from tests.test_correlation import db, phishing  # noqa: F401 - `db` is a fixture
 
 LAPTOP = "192.168.0.160"
@@ -64,9 +65,10 @@ SEND_FUNCTIONS = {"send", "sendp", "sendpfast", "sr", "sr1", "srp", "srp1", "srl
                   "sr1flood", "srflood", "srpflood", "L3RawSocket", "L2Socket"}
 
 
-def test_live_module_uses_no_send_functions() -> None:
+@pytest.mark.parametrize("module", [live_capture, live_dns], ids=["live_capture", "live_dns"])
+def test_live_module_uses_no_send_functions(module) -> None:
     """Safety: live mode only listens. No scapy send/raw-socket name may appear in the code."""
-    source = Path(live_capture.__file__).read_text(encoding="utf-8")
+    source = Path(module.__file__).read_text(encoding="utf-8")
     names = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Name):

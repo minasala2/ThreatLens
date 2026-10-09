@@ -54,7 +54,7 @@ export function NetworkAnalyzerPage() {
           Flow analysis
         </button>
         <button type="button" role="tab" aria-selected={tab === "live"} className={tabClass(tab === "live")} onClick={() => setTab("live")}>
-          Live (rules only)
+          Live
         </button>
         {LATER_TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={false} disabled title="After the hackathon" className="-mb-px flex cursor-not-allowed items-center gap-1 border-b-2 border-transparent px-3 py-2 text-sm text-slate-400">

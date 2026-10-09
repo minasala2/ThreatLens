@@ -73,6 +73,22 @@ the models need exact CICFlowMeter features a live extractor would not reproduce
   `nmap -sT -p 1-1000 <your IP>` (shown in the panel, ready to copy). The incident appears on
   the Dashboard within about a minute (or click "Check rules now").
 
+### DNS watch: automatic phishing detection (live-dns branch)
+
+With "Watch DNS for phishing" ticked, a second listener reads DNS **query names** on Wi-Fi.
+Each new hostname goes through the Phishing Scanner (popular domains are skipped first, hosting
+platforms are only listed for review), with host = your laptop and time = now. A phishing
+verdict becomes a normal alert, so a later port scan of your laptop links into an incident.
+
+* **Privacy:** only the hostname is used; no page content or full URL; nothing leaves the laptop.
+* **Secure DNS must be off** in the browser, or lookups are encrypted and invisible:
+  Edge `edge://settings/privacy` -> Security -> "Use secure DNS" Off; Chrome
+  `chrome://settings/security` -> "Use secure DNS" Off. Avoid Firefox for the demo.
+* **Clean demo:** Phishing Scanner -> Reset demo data (deletes scans, alerts and incidents), close
+  other browser tabs, Start live mode, open `http://dropbox-share-files.com/login`, check that the
+  panel lists only that host as flagged, then run the nmap command. Any other phishing alert on
+  your laptop in the last 2 hours makes its own incident too.
+
 ## Ethics
 
 Live capture only on networks you own or are authorised to monitor. Attack traffic is only
