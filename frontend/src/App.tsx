@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { Layout } from "./components/Layout";
 import { NAV_ITEMS } from "./lib/nav";
+import { AlertsPage } from "./pages/AlertsPage";
 import { CleaningPage } from "./pages/CleaningPage";
 import { ComparePage } from "./pages/ComparePage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
@@ -30,6 +31,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/models": ModelsPage,
   "/phishing": PhishingPage,
   "/network": NetworkAnalyzerPage, // Phase 7: Mode A (flow files) only
+  "/alerts": AlertsPage, // Phase 8
   "/incidents": IncidentsPage, // Phase 8
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
