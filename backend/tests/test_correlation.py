@@ -226,12 +226,13 @@ def test_ml_confirmed_rule_and_ml_alerts_use_the_raw_score(db) -> None:
 
 
 # ----- correlation never blocks detection -----------------------------------------------------
-def _episode() -> Episode:
-    start = CLICK + timedelta(minutes=30)
+def _episode(flows: int = 25, offset_min: int = 30) -> Episode:
+    """An ML DoS/DDoS episode from the demo host, severity set the way ml_episodes sets it."""
+    start = CLICK + timedelta(minutes=offset_min)
     return Episode(source="ids-ml", alert_type="DoS/DDoS", src_ip=HOST, host_ip=HOST, host_role="originator",
-                   dst_ip="192.168.10.50", first=start, last=start + timedelta(minutes=3), flow_count=12,
-                   port_counts={21: 12}, dst_counts={"192.168.10.50": 12}, mean_confidence=0.9,
-                   score=0.9, severity="critical")
+                   dst_ip="192.168.10.50", first=start, last=start + timedelta(minutes=3), flow_count=flows,
+                   port_counts={21: flows}, dst_counts={"192.168.10.50": flows}, mean_confidence=0.9,
+                   score=0.9, severity=network_alerts.ml_severity(0.9, "DoS/DDoS", flows))
 
 
 def test_failing_correlation_still_saves_the_alert_and_rerun_fixes_it(db, monkeypatch) -> None:
@@ -241,7 +242,7 @@ def test_failing_correlation_still_saves_the_alert_and_rerun_fixes_it(db, monkey
         raise RuntimeError("simulated correlation bug")
 
     monkeypatch.setattr(correlation, "correlate", broken)
-    out = network_alerts.save(db, [_episode()], analysis_id=999, model_id=None)
+    out = network_alerts.save(db, [_episode(flows=25)], analysis_id=999, model_id=None)
     [alert_id] = out["created"]
     assert db.get(Alert, alert_id) is not None  # the alert is saved
     assert incidents(db) == []  # correlation failed quietly
@@ -251,9 +252,46 @@ def test_failing_correlation_still_saves_the_alert_and_rerun_fixes_it(db, monkey
 
 def test_saving_a_network_episode_correlates_automatically(db) -> None:
     phishing(db)
-    network_alerts.save(db, [_episode()], analysis_id=998, model_id=None)
+    network_alerts.save(db, [_episode(flows=25)], analysis_id=998, model_id=None)
     [incident] = incidents(db)
-    assert incident.severity == "critical"  # 0.5776 and an ML 0.9: 1 - 0.4224 * 0.1 = 0.958
+    assert incident.severity == "critical"  # 0.5776 and an ML 0.9 (25 flows): 1 - 0.4224 * 0.1 = 0.958
+
+
+# ----- small ML alerts (Friday polish): at most medium, counted at most 0.74 -------------------
+@pytest.mark.parametrize(("flows", "capped"), [(19, True), (20, False)])
+def test_small_ml_alert_is_capped_below_20_flows(db, flows: int, capped: bool) -> None:
+    ml = network(db, CLICK, source="ids-ml", alert_type="DoS/DDoS", score=0.95)
+    ml.evidence = {**ml.evidence, "flow_count": flows}
+    assert correlation.counted_score(ml, 0.74) == ((0.74, f"only {flows} flows") if capped else (0.95, None))
+    assert network_alerts.ml_severity(0.95, "DoS/DDoS", flows) == ("medium" if capped else "critical")
+
+
+def test_small_ml_alert_cap_beats_the_dos_floor_but_never_raises(db) -> None:
+    assert network_alerts.ml_severity(0.55, "DoS/DDoS", 5) == "medium"  # floor "high" -> capped
+    assert network_alerts.ml_severity(0.30, "PortScan", 5) == "low"  # the cap only lowers
+    assert network_alerts.ml_severity(0.55, "DoS/DDoS", 20) == "high"  # floor applies again
+
+
+def test_small_ml_alert_in_an_incident_counts_at_most_the_cap(db) -> None:
+    phishing(db)
+    network_alerts.save(db, [_episode(flows=9)], analysis_id=997, model_id=None)
+    [incident] = incidents(db)
+    [part] = [p for p in incident.score_parts if p["source"] == "ids-ml"]
+    assert (part["raw"], part["used"], part["note"]) == (0.9, 0.74, "only 9 flows")
+    assert incident.combined_score == pytest.approx(0.890176, abs=1e-6) and incident.severity == "high"
+
+
+def test_a_small_ml_alert_that_grows_past_20_flows_is_uncapped(db) -> None:
+    phishing(db)
+    first = network_alerts.save(db, [_episode(flows=12)], analysis_id=996, model_id=None)["created"][0]
+    assert db.get(Alert, first).severity == "medium"
+    out = network_alerts.save(db, [_episode(flows=10, offset_min=35)], analysis_id=995, model_id=None)
+    assert out["extended"] == [first]  # same alert, now 22 flows
+    db.expire_all()
+    alert = db.get(Alert, first)
+    assert alert.evidence["flow_count"] == 22 and alert.severity == "critical"
+    [incident] = incidents(db)
+    assert incident.severity == "critical"  # counted with its raw 0.9 again
 
 
 # ----- API ------------------------------------------------------------------------------------

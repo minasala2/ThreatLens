@@ -144,7 +144,8 @@ def test_brute_force_during_a_scan_is_folded_in_otherwise_it_is_its_own_alert() 
 
 
 def test_severity_dos_at_least_high_rules_capped_at_medium_unless_ml_confirms() -> None:
-    ml = network_alerts.ml_episodes(_flagged([("8.8.8.8", "192.168.10.50", 80, T0, "DoS/DDoS", 0.55)]))
+    # 20 flows: not a "small" ML alert (those are capped at medium, see test_correlation.py).
+    ml = network_alerts.ml_episodes(_flagged([("8.8.8.8", "192.168.10.50", 80, T0, "DoS/DDoS", 0.55)] * 20))
     assert ml[0].severity == "high"  # band says medium; DoS/DDoS floor is high
     scan = _rule_episode(network_rules.PORT_SCAN, "192.168.10.8", T0, 1)
     assert scan[0].score == pytest.approx(1 - 50 / 60, abs=1e-6)
@@ -153,7 +154,7 @@ def test_severity_dos_at_least_high_rules_capped_at_medium_unless_ml_confirms() 
     network_alerts.rule_severity([big], [])
     assert big.severity == "medium" and not big.confirmed_by_ml
     confirm = network_alerts.ml_episodes(_flagged([("192.168.10.8", "192.168.10.50", 135, T0 + pd.Timedelta(minutes=2),
-                                                    "PortScan", 0.95)]))
+                                                    "PortScan", 0.95)] * 20))
     network_alerts.rule_severity([big], confirm)
     assert big.confirmed_by_ml and big.severity == "critical"
 

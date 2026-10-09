@@ -82,13 +82,19 @@ def r1_links(phish: Alert, net: Alert, window: timedelta) -> bool:
 def counted_score(alert: Alert, cap: float) -> tuple[float, str | None]:
     """The score an alert contributes to an incident, and a note when it is not the raw score.
 
-    A rule alert that ML did not confirm is "at most medium" (Appendix G), so it may not count
-    as more than `cap` either. Otherwise a rule far over its threshold (port scan 0.93) would
-    decide "critical" on its own, whatever the other evidence says.
+    Two kinds of alert are "at most medium", so they may not count as more than `cap` either:
+    * a rule alert that ML did not confirm (Appendix G). Otherwise a rule far over its threshold
+      (port scan 0.93) would decide "critical" on its own, whatever the other evidence says;
+    * a small ML alert (fewer than `ml_small_alert_flows` flows, Friday polish): a handful of
+      normal flows called DoS/DDoS with 0.9 confidence must not make an incident critical.
     """
-    unconfirmed_rule = alert.source == "ids-rule" and not (alert.evidence or {}).get("confirmed_by_ml")
-    if unconfirmed_rule and alert.score > cap:
-        return cap, "rule only, not confirmed by ML"
+    evidence = alert.evidence or {}
+    if alert.score > cap:
+        if alert.source == "ids-rule" and not evidence.get("confirmed_by_ml"):
+            return cap, "rule only, not confirmed by ML"
+        flows = evidence.get("flow_count")
+        if alert.source == "ids-ml" and flows is not None and flows < get_settings().ml_small_alert_flows:
+            return cap, f"only {flows} flows"
     return alert.score, None
 
 

@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.scan import Alert
 from app.services import alerts, correlation
 from app.services.network_rules import (
@@ -107,6 +108,19 @@ def _base(part: pd.DataFrame, source: str, alert_type: str, src: str) -> Episode
     )
 
 
+def is_small_ml(flow_count: int) -> bool:
+    """Fewer flows than `ml_small_alert_flows`: a few odd flows are a weak signal."""
+    return flow_count < get_settings().ml_small_alert_flows
+
+
+def ml_severity(score: float, alert_type: str, flow_count: int) -> str:
+    """Appendix G band of the mean confidence, DoS/DDoS at least high, BUT a small ML alert is
+    at most medium (Friday polish: the cap wins over the DoS floor)."""
+    floor = "high" if alert_type == "DoS/DDoS" else "low"
+    severity = alerts.higher_severity(alerts.severity_band(score), floor)
+    return alerts.lower_severity(severity, "medium") if is_small_ml(flow_count) else severity
+
+
 def ml_episodes(flagged: pd.DataFrame, gap: pd.Timedelta = MERGE_GAP) -> list[Episode]:
     """flagged: non-Benign ML flows with time, src, dst, dport, host, role, pred, conf."""
     episodes = []
@@ -114,8 +128,7 @@ def ml_episodes(flagged: pd.DataFrame, gap: pd.Timedelta = MERGE_GAP) -> list[Ep
         ep = _base(part, "ids-ml", str(pred), str(src))
         ep.mean_confidence = float(part["conf"].mean())
         ep.score = round(ep.mean_confidence, 6)
-        floor = "high" if ep.alert_type == "DoS/DDoS" else "low"
-        ep.severity = alerts.higher_severity(alerts.severity_band(ep.score), floor)
+        ep.severity = ml_severity(ep.score, ep.alert_type, ep.flow_count)
         episodes.append(ep)
     return episodes
 
@@ -198,6 +211,9 @@ def describe(ep: Episode) -> tuple[str, list[str]]:
         lines = [f"The model classified {ep.flow_count:,} flow(s) from {ep.src_ip} as {ep.alert_type}, "
                  f"mean confidence {ep.mean_confidence:.0%}, {when}.",
                  f"Top destination ports: {_ports_text(ep.port_counts)}."]
+        if is_small_ml(ep.flow_count):
+            lines.append(f"Only {ep.flow_count} flows (fewer than {get_settings().ml_small_alert_flows}): severity is "
+                         "capped at medium, because a few odd flows are often a false positive.")
     else:
         rule = ep.rule or {}
         if ep.alert_type == PORT_SCAN:
@@ -253,7 +269,11 @@ def _extend(alert: Alert, ep: Episode, analysis_id: int) -> None:
     alert.hit_count = (alert.hit_count or 1) + 1
     alerts.widen(alert, ep.first, ep.last)
     alert.score = max(alert.score, ep.score)
-    alert.severity = alerts.higher_severity(alert.severity, ep.severity)
+    if alert.source == "ids-ml":
+        # Re-judged on the TOTAL flow count: a small alert that grows past the limit is uncapped.
+        alert.severity = ml_severity(alert.score, alert.alert_type, ev["flow_count"])
+    else:
+        alert.severity = alerts.higher_severity(alert.severity, ep.severity)
     alert.explanation = [*alert.explanation, f"Extended by analysis #{analysis_id}: +{ep.flow_count:,} flows "
                                               f"({ep.first:%H:%M}-{ep.last:%H:%M})."]
 

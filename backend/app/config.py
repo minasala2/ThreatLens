@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     # least this many flows. One odd flow is a weak signal; the flow stays visible as flagged.
     # Rule alerts are not affected (a rule already needs > 20 or > 50 flows per minute).
     ml_alert_min_flows: int = 5
+    # A "small" ML alert (fewer flows than this) is at most "medium", and an incident counts it at
+    # most corr_rule_only_score_cap. Phase 8's false-link check: 5-12 normal HTTPS flows from a
+    # workstation, called DoS/DDoS, were rated high/critical and made critical incidents.
+    ml_small_alert_flows: int = 20
 
     # --- Correlation (Phase 8) ---
     # R1 possible_compromise: a host's OWN network activity (host_role "originator") that starts
