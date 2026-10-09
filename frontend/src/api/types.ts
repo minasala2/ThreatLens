@@ -865,3 +865,144 @@ export interface ScenarioReport {
   train_share: number;
   note: string;
 }
+
+// ----- Phase 8: alerts, incidents, dashboard ---------------------------------------------------
+export type Severity = "low" | "medium" | "high" | "critical";
+export type AlertStatus = "new" | "acknowledged" | "resolved" | "false_positive";
+export type IncidentStatus = "open" | "investigating" | "resolved" | "false_positive";
+export type AlertSource = "phishing" | "ids-ml" | "ids-anomaly" | "ids-rule";
+
+/** Evidence differs per detector, so every field is optional (see backend scanner / network_alerts). */
+export interface AlertEvidence {
+  // phishing
+  trigger?: "model" | "intel" | "model+intel";
+  url?: string;
+  hostname?: string;
+  verdict?: string;
+  final_verdict?: string;
+  threshold?: number;
+  model_name?: string;
+  openphish?: IntelResult;
+  scan_ids?: number[];
+  // network
+  host_role?: "originator" | "target";
+  flow_count?: number;
+  top_dst_ports?: { port: number; count: number }[];
+  dst_ips?: Record<string, number>;
+  mean_confidence?: number | null;
+  rule?: { windows: number; peak: number; peak_window: string; threshold: number } | null;
+  during_scan?: { note: string; flows: number; windows: number; peak_flows_per_minute: number }[];
+  confirmed_by_ml?: boolean;
+  analysis_ids?: number[];
+  model_id?: number | null;
+}
+
+export interface Alert {
+  id: number;
+  source: AlertSource;
+  alert_type: string;
+  severity: Severity;
+  score: number;
+  title: string;
+  explanation: string[];
+  host_ip: string | null;
+  src_ip: string | null;
+  dst_ip: string | null;
+  event_time: string; // naive: the event's own clock
+  evidence: AlertEvidence;
+  scan_id: number | null;
+  model_id: number | null;
+  status: AlertStatus;
+  hit_count: number;
+  first_seen: string | null; // naive
+  last_seen: string | null; // naive
+  created_at: string; // UTC
+  incident_ids: number[];
+}
+
+export interface AlertPage {
+  total: number;
+  page: number;
+  size: number;
+  items: Alert[];
+}
+
+export interface AlertFilters {
+  severity?: Severity;
+  source?: AlertSource;
+  alert_type?: string;
+  status?: AlertStatus;
+  host_ip?: string;
+  start?: string; // naive, data clock
+  end?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface IncidentBrief {
+  id: number;
+  rule: string;
+  incident_type: string;
+  title: string;
+  host_ip: string | null;
+  severity: Severity;
+  combined_score: number;
+  status: IncidentStatus;
+  first_seen: string | null; // naive
+  last_seen: string | null; // naive
+  created_at: string;
+  updated_at: string;
+  alert_count: number;
+}
+
+export interface AlertDetail extends Alert {
+  incidents: IncidentBrief[];
+}
+
+export interface ScorePart {
+  alert_id: number;
+  alert_type: string;
+  source: AlertSource;
+  raw: number;
+  used: number;
+  note: string | null;
+}
+
+export interface IncidentNote {
+  at: string; // UTC ISO
+  text: string;
+  auto: boolean;
+}
+
+export interface IncidentDetail extends IncidentBrief {
+  score_parts: ScorePart[];
+  notes: IncidentNote[];
+  alerts: (Alert & { role: "phishing" | "network" })[];
+  window_minutes: number;
+  rule_only_cap: number;
+}
+
+export interface IncidentPage {
+  total: number;
+  page: number;
+  size: number;
+  items: IncidentBrief[];
+}
+
+export interface RebuildResult {
+  alerts_processed: number;
+  incidents: number;
+  created: number;
+  removed: number;
+}
+
+export interface DashboardSummary {
+  open_incidents: number;
+  data_now: string | null; // naive: the latest alert time on the data clock
+  alerts_last_24h: number;
+  alerts_total: number;
+  phishing_scans: number;
+  alerts_by_type: { source: AlertSource; alert_type: string; count: number }[];
+  latest_incidents: IncidentBrief[];
+  models: { slot: string; model_id: number | null; name: string | null; test_macro_f1: number | null }[];
+}

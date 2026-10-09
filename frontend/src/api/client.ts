@@ -2,7 +2,16 @@
 // so URLs, headers and error handling are written only once.
 
 import type {
+  AlertDetail,
+  AlertFilters,
+  AlertPage,
+  AlertStatus,
   ApiKey,
+  DashboardSummary,
+  IncidentDetail,
+  IncidentPage,
+  IncidentStatus,
+  RebuildResult,
   DataSource,
   DatasetDetail,
   DatasetPatch,
@@ -89,6 +98,15 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000
 
 const post = <T>(path: string, body: unknown = {}) =>
   request<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+const patch = <T>(path: string, body: unknown) =>
+  request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+
+/** {a: 1, b: undefined, c: ""} -> "?a=1" (empty filters are left out). */
+function query(params: object): string {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");
+  return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)]))}` : "";
+}
 
 export const api = {
   health: () => request<Health>("/health", {}, 5000),
@@ -192,6 +210,19 @@ export const api = {
     ),
   uploadComplete: (uploadId: string, name?: string) => post<Started>(`/uploads/${uploadId}/complete`, { name }),
   uploadAbort: (uploadId: string) => request<void>(`/uploads/${uploadId}`, { method: "DELETE" }),
+
+  // ----- Alerts, incidents, dashboard (Phase 8) -----
+  listAlerts: (filters: AlertFilters) => request<AlertPage>(`/alerts${query(filters)}`),
+  getAlert: (id: number) => request<AlertDetail>(`/alerts/${id}`),
+  setAlertStatus: (id: number, status: AlertStatus) => patch<AlertDetail>(`/alerts/${id}`, { status }),
+  listIncidents: (status?: IncidentStatus, page = 1, size = 50) =>
+    request<IncidentPage>(`/incidents${query({ status, page, size })}`),
+  getIncident: (id: number) => request<IncidentDetail>(`/incidents/${id}`),
+  setIncidentStatus: (id: number, status: IncidentStatus) => patch<IncidentDetail>(`/incidents/${id}`, { status }),
+  addIncidentNote: (id: number, text: string) => post<IncidentDetail>(`/incidents/${id}/notes`, { text }),
+  // A rebuild re-reads every alert; give it longer than the default 8 s.
+  rebuildIncidents: () => request<RebuildResult>("/incidents/rebuild", { method: "POST" }, 60_000),
+  dashboardSummary: () => request<DashboardSummary>("/dashboard/summary"),
 
   // ----- Settings: API keys (write-only) -----
   listApiKeys: () => request<ApiKey[]>("/settings/api-keys"),

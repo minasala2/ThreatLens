@@ -9,6 +9,8 @@ import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { ExperimentPage } from "./pages/ExperimentPage";
 import { FeaturesPage } from "./pages/FeaturesPage";
+import { IncidentDetailPage } from "./pages/IncidentDetailPage";
+import { IncidentsPage } from "./pages/IncidentsPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { NetworkAnalyzerPage } from "./pages/NetworkAnalyzerPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -28,6 +30,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/models": ModelsPage,
   "/phishing": PhishingPage,
   "/network": NetworkAnalyzerPage, // Phase 7: Mode A (flow files) only
+  "/incidents": IncidentsPage, // Phase 8
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
 };
 
@@ -50,6 +53,7 @@ export default function App() {
         <Route path="/training/experiments/:id" element={<ExperimentPage />} />
         <Route path="/training/runs/:id" element={<RunPage />} />
         <Route path="/training/compare" element={<ComparePage />} />
+        <Route path="/incidents/:id" element={<IncidentDetailPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
