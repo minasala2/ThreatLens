@@ -190,7 +190,9 @@ Status: **done.** Student GUI test passed 2026-10-09 (steps 1-8: Live tab, loopb
 - Checks: pytest 262 passed (4 new in tests/test_live.py); `npm run build` clean. Scratch DB on port 8001: phishing scan host 192.168.0.160 -> nmap -> check: 999 SYNs, 1 window, alert #4 created, incident "Possible compromise of 192.168.0.160: phishing click, then port_scan", high, 0.890189. Second nmap + automatic 60 s check: alert #4 extended, still 1 incident.
 - Known limits: fixed 60 s windows (a slow scan under 51 ports/min is missed); `nmap -g 53` style low source ports are ignored (same as file mode); uvicorn --reload stops capture when code changes.
 
-## live-dns branch (2026-10-09, built; NOT merged until the student GUI test passes)
+## live-dns: automatic phishing detection from DNS (2026-10-09, merged into main)
+
+Status: **done.** Student GUI test passed 2026-10-09 (steps 1-10: Reset, org-trusted manual scan, Live start with DNS watch, univsul/rudaw not flagged, demo host flagged from DNS, nmap, exactly one high incident, false positive removes it, back to new restores it, Stop). Built on branch `live-dns` (5b5ce85, 47a7cf4), fast-forwarded into main; on main: pytest 273 passed, `npm run build` clean.
 
 Goal: while live mode runs, score the hostnames this laptop looks up in DNS with the SAME scanner pipeline (no typing).
 
