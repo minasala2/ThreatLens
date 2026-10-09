@@ -6,6 +6,7 @@ import { AlertsPage } from "./pages/AlertsPage";
 import { CleaningPage } from "./pages/CleaningPage";
 import { ComparePage } from "./pages/ComparePage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { DatasetDetailPage } from "./pages/DatasetDetailPage";
 import { DatasetsPage } from "./pages/DatasetsPage";
 import { ExperimentPage } from "./pages/ExperimentPage";
@@ -31,6 +32,7 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/models": ModelsPage,
   "/phishing": PhishingPage,
   "/network": NetworkAnalyzerPage, // Phase 7: Mode A (flow files) only
+  "/dashboard": DashboardPage, // Phase 8
   "/alerts": AlertsPage, // Phase 8
   "/incidents": IncidentsPage, // Phase 8
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)
