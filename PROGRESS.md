@@ -181,9 +181,9 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 7: the port-scan rule alert lists the 4 folded brute-force hits as 4 separate "Also:" lines; summarise them in one line.
 - Phase 4: the run page's "Flagged share per original class" chart shows no "0 %" label on zero-length bars (BruteForce, PortScan for Isolation Forest), so they look empty instead of zero.
 
-## live-lite branch (2026-10-09, NOT merged; student decides at 18:30)
+## live-lite: live mode, rules only (2026-10-09, merged into main)
 
-Status: **built, awaiting student GUI test.** Branch `live-lite` from main @ 935e1bc; main untouched.
+Status: **done.** Student GUI test passed 2026-10-09 (steps 1-8: Live tab, loopback warning, phishing scan host 192.168.0.160, Start, nmap ~999 SYNs/min, rule check, high incident on the Dashboard, Stop). Built on branch `live-lite` (78c76eb), fast-forwarded into main; on main: pytest 262 passed, `npm run build` clean.
 - Scope: live capture, port-scan RULE only (no ML on live traffic: models need exact CICFlowMeter features). scapy 2.8 + Npcap, BPF SYN-only, listen-only (pytest checks no scapy send function is used).
 - Spike 15:51: `nmap -sT -p 1-1000 192.168.0.160` -> 999 SYNs 192.168.0.160 -> 192.168.0.160, 999 distinct ports on `\Device\NPF_Loopback`; 0 from the scan on Wi-Fi. No admin needed (Npcap AdminOnly=0); `start-live-admin.bat` as fallback.
 - Decisions: live HOME_NET stored in `app_settings` (key `live_home_net`), separate from the file HOME_NET; default = current IPs as /32, default-route IP first (not the VirtualBox 192.168.56.1). Packet times are LOCAL naive (same clock as the phishing scanner). Live alerts: evidence `live: true`, no analysis id. Rule check every 60 s + "Check rules now" + a final check on Stop.
