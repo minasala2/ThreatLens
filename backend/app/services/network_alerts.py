@@ -236,10 +236,12 @@ def describe(ep: Episode) -> tuple[str, list[str]]:
 
 
 # ----- saving ---------------------------------------------------------------------------------
-def _evidence(ep: Episode, analysis_id: int, model_id: int | None) -> dict[str, Any]:
+def _evidence(ep: Episode, analysis_id: int | None, model_id: int | None) -> dict[str, Any]:
     top = sorted(ep.port_counts.items(), key=lambda kv: -kv[1])
     return {
-        "analysis_ids": [analysis_id], "host_role": ep.host_role, "flow_count": ep.flow_count,
+        # analysis_id None = live capture (live-lite branch): no analysis row to point at.
+        "analysis_ids": [] if analysis_id is None else [analysis_id], "live": analysis_id is None,
+        "host_role": ep.host_role, "flow_count": ep.flow_count,
         "dst_port_counts": {str(p): c for p, c in top[:KEPT_PORTS]},
         "top_dst_ports": [{"port": p, "count": c} for p, c in top[:TOP_PORTS]],
         "dst_ips": ep.dst_counts, "mean_confidence": ep.mean_confidence, "rule": ep.rule,
@@ -247,7 +249,7 @@ def _evidence(ep: Episode, analysis_id: int, model_id: int | None) -> dict[str, 
     }
 
 
-def _extend(alert: Alert, ep: Episode, analysis_id: int) -> None:
+def _extend(alert: Alert, ep: Episode, analysis_id: int | None) -> None:
     """Same thing seen again (or the next part of it): add counts, widen the time span."""
     ev = dict(alert.evidence or {})  # a new dict so SQLAlchemy notices the JSON change
     old_n = int(ev.get("flow_count", 0))
@@ -258,7 +260,8 @@ def _extend(alert: Alert, ep: Episode, analysis_id: int) -> None:
     ev["flow_count"] = old_n + ep.flow_count
     ev["dst_port_counts"] = {str(p): c for p, c in top}
     ev["top_dst_ports"] = [{"port": p, "count": c} for p, c in top[:TOP_PORTS]]
-    ev["analysis_ids"] = sorted({*ev.get("analysis_ids", []), analysis_id})
+    if analysis_id is not None:
+        ev["analysis_ids"] = sorted({*ev.get("analysis_ids", []), analysis_id})
     ev["during_scan"] = [*ev.get("during_scan", []), *ep.during_scan]
     ev["confirmed_by_ml"] = bool(ev.get("confirmed_by_ml")) or ep.confirmed_by_ml
     if ep.rule and ev.get("rule") and ep.rule["peak"] > ev["rule"]["peak"]:
@@ -274,12 +277,14 @@ def _extend(alert: Alert, ep: Episode, analysis_id: int) -> None:
         alert.severity = ml_severity(alert.score, alert.alert_type, ev["flow_count"])
     else:
         alert.severity = alerts.higher_severity(alert.severity, ep.severity)
-    alert.explanation = [*alert.explanation, f"Extended by analysis #{analysis_id}: +{ep.flow_count:,} flows "
+    by = "live capture" if analysis_id is None else f"analysis #{analysis_id}"
+    alert.explanation = [*alert.explanation, f"Extended by {by}: +{ep.flow_count:,} flows "
                                               f"({ep.first:%H:%M}-{ep.last:%H:%M})."]
 
 
-def save(session: Session, episodes: list[Episode], analysis_id: int, model_id: int | None) -> dict[str, list[int]]:
-    """Extend an open alert or create a new one per episode. Returns {"created": [...], "extended": [...]}."""
+def save(session: Session, episodes: list[Episode], analysis_id: int | None, model_id: int | None) -> dict[str, list[int]]:
+    """Extend an open alert or create a new one per episode. Returns {"created": [...], "extended": [...]}.
+    analysis_id None = the episodes come from live capture, not from a saved analysis."""
     created, extended = [], []
     for ep in episodes:
         existing = alerts.find_open_alert(

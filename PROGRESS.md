@@ -181,6 +181,15 @@ Status values: `not started`, `in progress`, `done`, `done with known issues`, `
 - Phase 7: the port-scan rule alert lists the 4 folded brute-force hits as 4 separate "Also:" lines; summarise them in one line.
 - Phase 4: the run page's "Flagged share per original class" chart shows no "0 %" label on zero-length bars (BruteForce, PortScan for Isolation Forest), so they look empty instead of zero.
 
+## live-lite branch (2026-10-09, NOT merged; student decides at 18:30)
+
+Status: **built, awaiting student GUI test.** Branch `live-lite` from main @ 935e1bc; main untouched.
+- Scope: live capture, port-scan RULE only (no ML on live traffic: models need exact CICFlowMeter features). scapy 2.8 + Npcap, BPF SYN-only, listen-only (pytest checks no scapy send function is used).
+- Spike 15:51: `nmap -sT -p 1-1000 192.168.0.160` -> 999 SYNs 192.168.0.160 -> 192.168.0.160, 999 distinct ports on `\Device\NPF_Loopback`; 0 from the scan on Wi-Fi. No admin needed (Npcap AdminOnly=0); `start-live-admin.bat` as fallback.
+- Decisions: live HOME_NET stored in `app_settings` (key `live_home_net`), separate from the file HOME_NET; default = current IPs as /32, default-route IP first (not the VirtualBox 192.168.56.1). Packet times are LOCAL naive (same clock as the phishing scanner). Live alerts: evidence `live: true`, no analysis id. Rule check every 60 s + "Check rules now" + a final check on Stop.
+- Checks: pytest 262 passed (4 new in tests/test_live.py); `npm run build` clean. Scratch DB on port 8001: phishing scan host 192.168.0.160 -> nmap -> check: 999 SYNs, 1 window, alert #4 created, incident "Possible compromise of 192.168.0.160: phishing click, then port_scan", high, 0.890189. Second nmap + automatic 60 s check: alert #4 extended, still 1 incident.
+- Known limits: fixed 60 s windows (a slow scan under 51 ports/min is missed); `nmap -g 53` style low source ports are ignored (same as file mode); uvicorn --reload stops capture when code changes.
+
 ## Experiment results (for the report)
 
 <!-- Claude: after Phase 4 and later, record the best macro-F1 per task and where the full results live. -->

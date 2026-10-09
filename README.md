@@ -53,6 +53,26 @@ npm run dev
 npm run build      # type-check + production build
 ```
 
+## Live mode, rules only (live-lite branch)
+
+Network Analyzer -> **Live (rules only)**. ThreatLens listens on one interface (scapy + Npcap)
+and every 60 s runs the port-scan rule (one source, SYNs to more than 50 ports in a minute).
+Alerts go through the normal alert and correlation code. **No AI model runs on live traffic:**
+the models need exact CICFlowMeter features a live extractor would not reproduce.
+
+* **Safety:** live mode only listens; it never sends packets. Only scan your own machine, and
+  only capture on networks you own or are allowed to monitor.
+* **Windows:** a scan of your own IP goes through the **Npcap Loopback Adapter**, not Wi-Fi.
+  Pick that interface for the demo (Npcap must be installed with loopback support).
+* **HOME_NET** for live mode is set in the panel (default: your current IPs as /32). A new Wi-Fi
+  gives a new IP: the panel warns when your IP is not in HOME_NET.
+* **Admin:** usually not needed (Npcap "admin only" off). If the panel says it cannot open the
+  interface, close the backend window, right-click `start-live-admin.bat` -> Run as
+  administrator, then run `start.bat` as usual.
+* **Demo:** phishing scan with host = your IP and time = now, then
+  `nmap -sT -p 1-1000 <your IP>` (shown in the panel, ready to copy). The incident appears on
+  the Dashboard within about a minute (or click "Check rules now").
+
 ## Ethics
 
 Live capture only on networks you own or are authorised to monitor. Attack traffic is only

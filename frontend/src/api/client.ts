@@ -47,6 +47,8 @@ import type {
   ThresholdPoint,
   TrainingOptions,
   UploadInit,
+  LiveInterfaces,
+  LiveStatus,
 } from "./types";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api";
@@ -183,6 +185,13 @@ export const api = {
     ),
   scenarioReport: () => request<{ report: ScenarioReport | null }>("/network/scenario"),
   exportScenario: () => post<{ job_id: number }>("/network/scenario/export"),
+
+  // ----- Live mode, rules only (live-lite) -----
+  liveInterfaces: () => request<LiveInterfaces>("/live/interfaces", {}, 20_000), // first scapy import is slow
+  liveStatus: () => request<LiveStatus>("/live/status"),
+  liveStart: (iface: string, home_net: string[]) => request<LiveStatus>("/live/start", { method: "POST", body: JSON.stringify({ iface, home_net }) }, 20_000),
+  liveStop: () => request<LiveStatus>("/live/stop", { method: "POST" }, 20_000),
+  liveCheck: () => post<LiveStatus>("/live/check"),
 
   // ----- Model Registry -----
   listModels: () => request<ModelRecord[]>("/models"),

@@ -1006,3 +1006,41 @@ export interface DashboardSummary {
   latest_incidents: IncidentBrief[];
   models: { slot: string; model_id: number | null; name: string | null; test_macro_f1: number | null }[];
 }
+
+// ----- Live mode, rules only (live-lite branch) -----
+export interface LiveInterface {
+  id: string; // what the backend opens, e.g. \Device\NPF_Loopback
+  name: string;
+  description: string;
+  ips: string[];
+  loopback: boolean;
+}
+
+export interface LiveInterfaces {
+  interfaces: LiveInterface[];
+  local_ips: string[];
+  suggested_home_net: string[];
+  home_net: string[];
+}
+
+export interface LiveCheckResult {
+  syn_packets: number;
+  windows_fired: number;
+  created: number[];
+  extended: number[];
+}
+
+export interface LiveStatus {
+  running: boolean;
+  iface: string | null;
+  home_net: string[];
+  started_at: string | null;
+  syn_packets_total: number;
+  syn_packets_last_minute: number;
+  buffered: number;
+  dropped: number;
+  last_check: string | null;
+  last_result: LiveCheckResult | null;
+  error: string | null;
+  check_every_s: number;
+}

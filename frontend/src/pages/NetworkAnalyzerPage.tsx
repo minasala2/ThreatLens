@@ -5,6 +5,7 @@ import { API_URL } from "../api/client";
 import type { AnalysisSource } from "../api/types";
 import { JobProgress } from "../components/datasets/JobProgress";
 import { AnalysisResults } from "../components/network/AnalysisResults";
+import { LivePanel } from "../components/network/LivePanel";
 import { PageHeader } from "../components/PageHeader";
 import { ProgressBar } from "../components/ProgressBar";
 import { useJob } from "../hooks/useJobs";
@@ -23,7 +24,7 @@ const SOURCES: { id: AnalysisSource; label: string; hint: string }[] = [
   { id: "scenario", label: "Demo scenario (server)", hint: "All flows of the infiltration victim 192.168.10.8 on 2017-07-06 14:00-16:00." },
 ];
 
-const LATER_TABS = ["PCAP", "Live capture", "Lab builder"];
+const LATER_TABS = ["PCAP", "Lab builder"];
 
 /**
  * Network Analyzer (hackathon scope, Mode A only): analyse a flow file with the active network
@@ -34,6 +35,11 @@ export function NetworkAnalyzerPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const current = selected ?? analyses.data?.[0]?.id ?? null;
   const analysis = useAnalysis(current);
+  const [tab, setTab] = useState<"flows" | "live">("flows");
+  const tabClass = (on: boolean) =>
+    `-mb-px border-b-2 px-3 py-2 text-sm font-medium ${on
+      ? "border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
+      : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`;
 
   return (
     <>
@@ -44,8 +50,11 @@ export function NetworkAnalyzerPage() {
       />
 
       <div role="tablist" className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
-        <button type="button" role="tab" aria-selected className="-mb-px border-b-2 border-indigo-600 px-3 py-2 text-sm font-medium text-indigo-700 dark:border-indigo-400 dark:text-indigo-300">
+        <button type="button" role="tab" aria-selected={tab === "flows"} className={tabClass(tab === "flows")} onClick={() => setTab("flows")}>
           Flow analysis
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "live"} className={tabClass(tab === "live")} onClick={() => setTab("live")}>
+          Live (rules only)
         </button>
         {LATER_TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={false} disabled title="After the hackathon" className="-mb-px flex cursor-not-allowed items-center gap-1 border-b-2 border-transparent px-3 py-2 text-sm text-slate-400">
@@ -54,6 +63,9 @@ export function NetworkAnalyzerPage() {
         ))}
       </div>
 
+      {tab === "live" && <LivePanel />}
+      {tab === "flows" && (
+    <>
       <StartPanel onStarted={(id) => setSelected(id)} />
 
       {analyses.data && analyses.data.length > 0 && (
@@ -107,6 +119,8 @@ export function NetworkAnalyzerPage() {
       {analysis.data?.status === "done" && <AnalysisResults analysis={analysis.data} />}
       {analyses.data?.length === 0 && (
         <p className="text-sm text-slate-500">No analyses yet: pick a source above and click Analyse.</p>
+      )}
+    </>
       )}
     </>
   );
