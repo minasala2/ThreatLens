@@ -12,7 +12,7 @@ import { SOURCE_LABEL, SeverityBadge, StatusBadge, eventSpan } from "./badges";
 const ACTIONS: { status: AlertStatus; label: string }[] = [
   { status: "acknowledged", label: "Acknowledge" },
   { status: "resolved", label: "Resolve" },
-  { status: "false_positive", label: "False positive" },
+  { status: "false_positive", label: "False positive (unlinks it from incidents)" },
   { status: "new", label: "Back to new" },
 ];
 

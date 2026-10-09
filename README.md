@@ -81,6 +81,11 @@ platforms are only listed for review), with host = your laptop and time = now. A
 verdict becomes a normal alert, so a later port scan of your laptop links into an incident.
 
 * **Privacy:** only the hostname is used; no page content or full URL; nothing leaves the laptop.
+* **Organisation trusted list:** `backend/config/org_trusted_domains.txt` (local universities,
+  government, news, telecoms). Used by the Phishing Scanner and DNS mode, after OpenPhish and
+  before the model: "Safe (organisation trusted list)". A configurable allowlist, not a model fix.
+* **False positives:** marking an alert "False positive" on the Alerts page removes it from
+  incidents (an incident without a phishing or a network alert disappears).
 * **Secure DNS must be off** in the browser, or lookups are encrypted and invisible:
   Edge `edge://settings/privacy` -> Security -> "Use secure DNS" Off; Chrome
   `chrome://settings/security` -> "Use secure DNS" Off. Avoid Firefox for the demo.

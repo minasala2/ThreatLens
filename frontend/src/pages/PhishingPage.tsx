@@ -234,6 +234,12 @@ function ResultCard({ r }: { r: ScanResult }) {
             <p className="break-all font-mono text-base font-semibold">{r.hostname}</p>
             <p className="break-all text-xs text-slate-500">from: {r.url}</p>
             {r.reputation && <p className="mt-1 text-xs text-slate-500">Reputation: {r.reputation.detail}</p>}
+            {r.final_basis === "org" && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                Trusted because your organisation listed this domain (backend/config/org_trusted_domains.txt). This is a
+                configurable allowlist, not a model fix: the model alone still says {r.verdict}.
+              </p>
+            )}
             {r.final_basis === "allowlist" && (
               <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
                 Popular does not mean safe: phishing hosted on a popular service (e.g. a Google Form on docs.google.com)

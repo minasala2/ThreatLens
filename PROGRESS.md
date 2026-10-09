@@ -207,10 +207,17 @@ Goal: while live mode runs, score the hostnames this laptop looks up in DNS with
 **End-to-end on a scratch DB copy (port 8001), real Chrome/Edge DNS:** Start (DNS on Wi-Fi, 3 s incl. the 50k Tranco table) -> Chrome opens http://dropbox-share-files.com/login -> ~1 s later the panel lists dropbox-share-files.com 0.5776, alert created, host 192.168.0.160, local time, history row kind "dns" -> nmap -sT -p 1-1000 -> check: 1,004 SYNs, port_scan alert -> new incident "Possible compromise of 192.168.0.160: phishing click, then port_scan", high, 0.890189. Clean rehearsal after Reset with the automatic 60 s check: 2 incidents, because univsul.edu.iq (0.4672, a tab still open in Edge from the spike) also raised a phishing alert.
 
 **Known issues (live-dns):**
-- Background false positives are not zero: univsul.edu.iq 0.4672 (threshold 0.4643) alerts; any phishing alert on the laptop in the 120 min before the scan makes its OWN incident. Demo hygiene: Reset demo data, close other tabs, check the flagged list before nmap.
-- Correlation ignores alert status: marking an alert "false_positive" does not remove its incident (Phase 8 behaviour, unchanged; student decision pending).
+- ~~univsul.edu.iq false alert~~ and ~~false positives keep incidents alive~~: fixed in round 2 below.
 - `ipconfig /flushdns` needs an Administrator terminal on this laptop. Usually not needed: the session cache resets on Start and Chrome/Edge re-query after a few minutes.
-- DNS mode misses phishing on subdomains of popular non-platform domains (wider allowlist, decision A1). Hosting-platform hosts never alert from DNS, even if OpenPhish lists them (shown as "needs review" with the OpenPhish status).
+- DNS mode misses phishing on subdomains of popular non-platform domains (wider allowlist, decision A1).
+- lh3.googleusercontent.com (Google image host, a hosting platform) is model-flagged on every browse: listed as "needs review", no alert (by design).
+
+**Round 2 (18:00-18:10), student decisions:**
+1. **Organisation trusted list** `backend/config/org_trusted_domains.txt` (univsul.edu.iq, uod.ac, gov.krd, kurdistan24.net, rudaw.net, asiacell.com, fastlink.krd, korektel.com, qi.iq, fib.iq): used by BOTH the manual Phishing Scanner and DNS mode, checked after OpenPhish and before the popularity list and the model. A host equal to a listed domain or ending in ".<domain>" is "Safe (organisation trusted list)" (basis `org`), "Model alone: X" stays visible, no alert. **This is a customer-configurable allowlist, NOT a model fix.** The URL model over-scores real hosts with subdomains because it was trained on homepages; the real fix (count num_dots on the registered part only, then retrain) is post-hackathon work.
+2. **False positives leave correlation:** alerts with status `false_positive` never link into an incident. Marking (or un-marking) an alert false positive re-runs correlation for its host (`correlation.recorrelate_host`): an incident that loses its phishing alert or its last network alert is removed; one that keeps both is updated (scores recomputed, auto-note "Alert #N marked false positive: alert(s) #N unlinked"). Rebuild ("Re-run correlation") respects it too. Other status changes still leave incidents alone.
+3. **DNS mode: OpenPhish beats every allowlist** (as in the manual scanner): a hosting-platform host OR an org/Tranco-trusted host that the local OpenPhish copy lists goes through scan_url -> "Phishing (OpenPhish listed)" + alert.
+
+Checks: pytest 273 passed (6 new: org list match + manual scan, FP removes incident / FP updates incident, DNS platform+OpenPhish alerts, org host not scored in DNS mode); `npm run build` clean. **Dry run, same rules as the live code, nothing stored:** fresh 5-min capture 18:01 (same 9 sites + demo; 386 queries, 129 names): 121 Tranco-trusted, 5 org-trusted, 1 skipped, 1 needs review (lh3.googleusercontent.com 0.9713), demo caught (0.5776), **0 alerts excluding the demo**. Same result on the 17:42 sample (184 names: 0, univsul.edu.iq now org-trusted) and the 17:27 sample (136 names: 0).
 
 ## Experiment results (for the report)
 

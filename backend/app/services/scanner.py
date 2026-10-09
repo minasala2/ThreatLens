@@ -44,6 +44,7 @@ MAX_URL_LENGTH = 2048
 EARLIEST_EVENT = datetime(2000, 1, 1)
 DEDUP_WINDOW = timedelta(hours=1)
 SAFE_WELL_KNOWN = "Safe (well-known domain)"
+SAFE_ORG_TRUSTED = "Safe (organisation trusted list)"
 PHISHING_LISTED = "Phishing (OpenPhish listed)"
 
 
@@ -73,10 +74,13 @@ def severity_for(score: float, minimum: str = "medium") -> str:
     return alerts.higher_severity(alerts.severity_band(score), minimum)
 
 
-def final_decision(verdict: str, intel_status: str, trusted: bool) -> tuple[str, str]:
-    """(final verdict, basis). Intel beats the allowlist; the allowlist beats the model (6b)."""
+def final_decision(verdict: str, intel_status: str, trusted: bool, org: bool = False) -> tuple[str, str]:
+    """(final verdict, basis). Intel beats the allowlists; the allowlists beat the model (6b).
+    org = the host is on the organisation trusted list (checked before the popularity list)."""
     if intel_status == intel.LISTED:
         return PHISHING_LISTED, "intel"
+    if org:
+        return SAFE_ORG_TRUSTED, "org"
     if trusted:
         return SAFE_WELL_KNOWN, "allowlist"
     return verdict, "model"
@@ -174,7 +178,7 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
     lookups = intel.lookup(host)
     rep = reputation.check(host)
     intel_status = lookups["openphish"]["status"]
-    final, basis = final_decision(verdict, intel_status, rep["trusted"])
+    final, basis = final_decision(verdict, intel_status, rep["trusted"], rep["status"] == "org_trusted")
     latency_ms = (time.perf_counter() - started) * 1000
 
     scan = ScanResult(

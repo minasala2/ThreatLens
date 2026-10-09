@@ -58,6 +58,14 @@ def is_network(alert: Alert) -> bool:
     return alert.source.startswith("ids")
 
 
+FALSE_POSITIVE = "false_positive"
+
+
+def is_false_positive(alert: Alert) -> bool:
+    """An analyst said this alert is wrong: it must not make or keep an incident (live-dns)."""
+    return alert.status == FALSE_POSITIVE
+
+
 def is_originator(alert: Alert) -> bool:
     return (alert.evidence or {}).get("host_role") == "originator"
 
@@ -169,10 +177,12 @@ def correlate(session: Session, alert: Alert, notes: bool = True) -> list[Incide
     """Apply R1 to one new or extended alert. Returns the incidents it created or updated."""
     window = r1_window()
     touched: list[Incident] = []
+    if is_false_positive(alert):
+        return touched  # recorrelate_host removes it from incidents it was already in
     if is_phishing(alert) and alert.host_ip:
         # Look FORWARD: this host's own network alerts that start after the click.
         candidates = session.scalars(select(Alert).where(
-            Alert.host_ip == alert.host_ip, Alert.source.like("ids%"),
+            Alert.host_ip == alert.host_ip, Alert.source.like("ids%"), Alert.status != FALSE_POSITIVE,
             Alert.event_time > start_of(alert), Alert.event_time <= end_of(alert) + window))
         nets = [n for n in candidates if r1_links(alert, n, window)]
         if nets:
@@ -180,7 +190,7 @@ def correlate(session: Session, alert: Alert, notes: bool = True) -> list[Incide
     elif is_network(alert) and is_originator(alert) and alert.host_ip:
         # Look BACK: phishing clicks on this host shortly before the activity started.
         candidates = session.scalars(select(Alert).where(
-            Alert.host_ip == alert.host_ip, Alert.source == "phishing",
+            Alert.host_ip == alert.host_ip, Alert.source == "phishing", Alert.status != FALSE_POSITIVE,
             Alert.event_time < start_of(alert)).order_by(Alert.id))
         for phish in candidates:
             if r1_links(phish, alert, window):
@@ -214,6 +224,42 @@ def safe_correlate(session: Session, alert_ids: Iterable[int]) -> bool:
         session.rollback()
         logger.exception("Correlation failed for alerts %s; they are saved. Use 'Re-run correlation'.", ids)
         return False
+
+
+def recorrelate_host(session: Session, host_ip: str, reason: str) -> dict[str, list[int]]:
+    """Rebuild one host's incidents (after an alert of it was marked / unmarked false positive).
+
+    Links of the host's incidents are dropped and R1 runs again over the host's alerts (false
+    positives are skipped). An incident that no longer has a phishing AND a network alert is
+    removed; one that lost only some alerts is updated (scores recomputed) and gets a note.
+    Incidents whose key still matches keep their id, status and notes. Commits.
+    """
+    incidents = list(session.scalars(select(Incident).where(Incident.host_ip == host_ip)))
+    before = {i.id: set(session.scalars(select(IncidentAlert.alert_id).where(IncidentAlert.incident_id == i.id)))
+              for i in incidents}
+    if before:
+        session.execute(delete(IncidentAlert).where(IncidentAlert.incident_id.in_(before)))
+        session.flush()
+    alerts = sorted(session.scalars(select(Alert).where(Alert.host_ip == host_ip)), key=lambda a: (start_of(a), a.id))
+    for alert in alerts:
+        correlate(session, alert, notes=False)
+    removed, updated = [], []
+    for incident in incidents:
+        now = set(session.scalars(select(IncidentAlert.alert_id).where(IncidentAlert.incident_id == incident.id)))
+        if not now:
+            session.delete(incident)
+            removed.append(incident.id)
+        elif now != before[incident.id]:
+            gone, came = sorted(before[incident.id] - now), sorted(now - before[incident.id])
+            text = f"{reason}: " + "; ".join(
+                part for part in (f"alert(s) {', '.join(f'#{a}' for a in gone)} unlinked" if gone else "",
+                                  f"alert(s) {', '.join(f'#{a}' for a in came)} linked" if came else "") if part)
+            incident.notes = [*(incident.notes or []), _note(text)]
+            recompute(session, incident)
+            updated.append(incident.id)
+    session.commit()
+    after = set(session.scalars(select(Incident.id).where(Incident.host_ip == host_ip)))
+    return {"removed": removed, "updated": updated, "created": sorted(after - set(before))}
 
 
 def rebuild(session: Session) -> dict[str, int]:

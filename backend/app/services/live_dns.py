@@ -7,13 +7,17 @@ sent anywhere (the scanner's OpenPhish and Tranco lookups are local copies).
 Each new name, once per session:
 1. skip   - reverse lookups (.arpa), local names (.local, .lan, single label, wpad, _service),
             and anything the Phishing Scanner would refuse as a host;
-2. trust  - the "DNS allowlist": the ICANN registered domain is in the full Tranco list
-            (50k imported). Not scored, nothing stored;
+2. trust  - the organisation trusted list (config/org_trusted_domains.txt), then the "DNS
+            allowlist": the ICANN registered domain is in the full Tranco list (50k imported).
+            Not scored, nothing stored ... unless OpenPhish lists the host (step 5);
 3. review - a HOSTING PLATFORM (config/hosting_platforms.txt: anyone can publish there) is never
             trusted on popularity. The model scores it, and a Phishing verdict is listed in the
-            panel as "needs review"; it does NOT create an alert;
+            panel as "needs review"; it does NOT create an alert ... unless OpenPhish lists it;
 4. scan   - everything else goes through the unchanged scanner.scan_url (kind "dns"): model,
-            threshold, OpenPhish, the normal 10k allowlist, ScanResult, alert dedup, correlation.
+            threshold, OpenPhish, the normal allowlists, ScanResult, alert dedup, correlation;
+5. intel  - OpenPhish beats every allowlist, as in the manual scanner: a trusted or platform host
+            that the local OpenPhish copy lists goes through scan_url too (-> "Phishing
+            (OpenPhish listed)" + alert).
 
 Why the wider allowlist (student decision A1, spike 2026-10-09): with the Phishing Scanner's
 allowlist alone, 16 of 19 unknown background names in 3 minutes of normal browsing were scored
@@ -115,6 +119,9 @@ def triage(name: str, ranks: dict[str, int] | None = None, platforms: dict[str, 
     platforms = reputation.load_platforms() if platforms is None else platforms
     ranks = dns_tranco_ranks() if ranks is None else ranks
     domain = icann_domain(host)
+    org = reputation.org_trusted_domain(host)
+    if org is not None:
+        return Triage("trusted", host, f"organisation trusted list ({org})", org)
     if domain in platforms or reputation.registered_domain(host) in platforms:
         return Triage("review", host, "hosting platform: never trusted on popularity", domain)
     rank = ranks.get(domain)
@@ -183,20 +190,25 @@ class DnsWatcher:
     def handle(self, name: str, src: str, when: datetime) -> None:
         """Triage one new name and act on it (the worker's job; tests call it directly)."""
         t = triage(name)
-        if t.action in ("skip", "trusted"):
+        if t.action == "skip":
             with self._lock:
-                self.counts["skipped" if t.action == "skip" else "trusted"] += 1
+                self.counts["skipped"] += 1
             return
-        host_ip = self.host_ip_for(src)
-        if t.action == "review":
+        # OpenPhish beats every allowlist (local feed copy: a set lookup, nothing sent).
+        listed = t.action in ("trusted", "review") and intel.lookup(t.host)["openphish"]["status"] == intel.LISTED  # type: ignore[arg-type]
+        if t.action == "trusted" and not listed:
+            with self._lock:
+                self.counts["trusted"] += 1
+            return
+        if t.action == "review" and not listed:
             _, _, probability, _, verdict = scanner.score_host(t.host)  # type: ignore[arg-type]
-            listed = intel.lookup(t.host)["openphish"]["status"] == intel.LISTED  # type: ignore[arg-type]
-            if verdict == "Phishing" or listed:
+            if verdict == "Phishing":
                 with self._lock:
                     self.counts["review"] += 1
                     self.review.appendleft({"hostname": t.host, "score": round(probability, 4), "verdict": verdict,
-                                            "openphish_listed": listed, "domain": t.domain, "at": when})
+                                            "openphish_listed": False, "domain": t.domain, "at": when})
             return
+        host_ip = self.host_ip_for(src)
         with SessionLocal() as session:
             scan = scanner.scan_url(session, t.host, host_ip=host_ip, event_time=when, kind="dns")  # type: ignore[arg-type]
             row = {"hostname": scan.hostname, "score": scan.probability, "verdict": scan.final_verdict,

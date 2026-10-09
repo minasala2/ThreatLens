@@ -97,3 +97,43 @@ def test_hosting_platform_is_listed_for_review_without_an_alert(client, db, url_
     status = watcher.status()
     assert status["counts"]["review"] == 1 and status["needs_review"][0]["hostname"] == "login-secure1.github.io"
     assert db.scalars(select(Alert)).first() is None
+
+
+def test_platform_host_listed_by_openphish_does_alert(client, db, url_model, monkeypatch) -> None:  # noqa: F811
+    """Intel beats every allowlist in DNS mode too, even for a hosting-platform host."""
+    from app.services import intel
+
+    host = "login-secure2.github.io"
+    real_lookup = intel.lookup
+
+    def fake_lookup(h: str):
+        out = real_lookup(h)
+        if h == host:
+            out = {**out, "openphish": {**out["openphish"], "status": intel.LISTED, "detail": "test listing"}}
+        return out
+
+    client.post(f"/api/models/{url_model['id']}/activate")
+    client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": 0.999})  # make the model as strict as possible
+    monkeypatch.setattr(intel, "lookup", fake_lookup)
+    monkeypatch.setattr(live_dns, "dns_tranco_ranks", lambda: {"github.io": 50})
+    try:
+        watcher = live_dns.DnsWatcher()
+        watcher.handle(host, LAPTOP, datetime.now().replace(microsecond=0))
+    finally:
+        client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": url_model["threshold_phase4"]})
+    alerts = db.scalars(select(Alert)).all()
+    assert len(alerts) == 1 and "intel" in alerts[0].evidence["trigger"] and alerts[0].host_ip == LAPTOP
+    assert db.get(ScanResult, alerts[0].scan_id).final_verdict == "Phishing (OpenPhish listed)"
+    assert watcher.status()["counts"]["review"] == 0 and watcher.status()["counts"]["flagged"] == 1
+
+
+def test_org_trusted_host_is_not_scored_in_dns_mode(monkeypatch) -> None:
+    def must_not_run(*_args, **_kwargs):
+        raise AssertionError("an organisation-trusted host reached the model")
+
+    monkeypatch.setattr(live_dns.scanner, "scan_url", must_not_run)
+    monkeypatch.setattr(live_dns.scanner, "score_host", must_not_run)
+    assert live_dns.triage("www.univsul.edu.iq", ranks={}).reason == "organisation trusted list (univsul.edu.iq)"
+    watcher = live_dns.DnsWatcher()
+    watcher.handle("portal.univsul.edu.iq", LAPTOP, datetime.now())
+    assert watcher.status()["counts"]["trusted"] == 1

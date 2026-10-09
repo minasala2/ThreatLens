@@ -19,6 +19,7 @@ from app.models.incident import Incident, IncidentAlert
 from app.models.scan import ALERT_SOURCES, SEVERITIES, Alert
 from app.schemas.incident import AlertDetail, AlertPage, AlertStatusIn, IncidentBrief
 from app.schemas.scan import AlertOut
+from app.services import correlation
 
 router = APIRouter(tags=["alerts"])
 
@@ -92,9 +93,16 @@ def get_alert(alert_id: int, session: Session = Depends(get_session)) -> dict[st
 
 @router.patch("/alerts/{alert_id}", response_model=AlertDetail)
 def set_alert_status(alert_id: int, body: AlertStatusIn, session: Session = Depends(get_session)) -> dict[str, Any]:
-    """Acknowledge / resolve / mark false positive (or back to new). Incidents are not changed:
+    """Acknowledge / resolve / mark false positive (or back to new).
+
+    Marking (or un-marking) a FALSE POSITIVE re-runs correlation for the alert's host: a false
+    alert must not keep an incident alive (live-dns). Other status changes leave incidents alone:
     an analyst decides an incident's status separately."""
     alert = _get(session, alert_id)
+    was_false = alert.status == correlation.FALSE_POSITIVE
     alert.status = body.status
     session.commit()
+    if alert.host_ip and was_false != (body.status == correlation.FALSE_POSITIVE):
+        what = "marked false positive" if body.status == correlation.FALSE_POSITIVE else "no longer a false positive"
+        correlation.recorrelate_host(session, alert.host_ip, f"Alert #{alert.id} {what}")
     return alert_detail(session, alert)

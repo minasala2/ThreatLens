@@ -439,3 +439,28 @@ def test_reset_needs_confirmation_and_deletes_only_scans_and_alerts(client) -> N
         assert session.query(ModelRecord).count() == models_before
         assert session.query(Dataset).count() == datasets_before
     assert client.get("/api/scan/history").json() == []
+
+
+# ----- organisation trusted list (live-dns branch) --------------------------------------------
+def test_org_trusted_list_matches_the_domain_and_its_subdomains_only() -> None:
+    org = {"univsul.edu.iq", "gov.krd"}
+    assert reputation.org_trusted_domain("univsul.edu.iq", org) == "univsul.edu.iq"
+    assert reputation.org_trusted_domain("portal.univsul.edu.iq", org) == "univsul.edu.iq"
+    assert reputation.org_trusted_domain("univsul.edu.iq.evil.top", org) is None
+    assert reputation.org_trusted_domain("fakeunivsul.edu.iq", org) is None
+    rep = reputation.check("mail.gov.krd", platforms={}, ranks={"dataset_id": None, "ranks": {}, "downloaded_at": None}, org=org)
+    assert rep["trusted"] and rep["status"] == "org_trusted"  # works without a Tranco list too
+    assert scanner.final_decision("Phishing", intel.NOT_LISTED, True, org=True) == (scanner.SAFE_ORG_TRUSTED, "org")
+    assert scanner.final_decision("Safe", intel.LISTED, True, org=True)[1] == "intel"  # OpenPhish still wins
+
+
+def test_org_trusted_host_is_safe_with_the_model_alone_still_shown(client, url_model) -> None:
+    client.post(f"/api/models/{url_model['id']}/activate")
+    client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": 0.01})  # model says Phishing
+    try:
+        body = _scan(client, "https://portal.univsul.edu.iq/login", host_ip="10.0.0.7").json()
+    finally:
+        client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": url_model["threshold_phase4"]})
+    assert body["final_verdict"] == "Safe (organisation trusted list)" and body["final_basis"] == "org"
+    assert body["verdict"] == "Phishing"  # "Model alone" is kept
+    assert body["alert_id"] is None

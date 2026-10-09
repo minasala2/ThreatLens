@@ -329,3 +329,48 @@ def test_incident_and_alert_api(client, db) -> None:
     rebuilt = client.post("/api/incidents/rebuild").json()
     assert rebuilt["incidents"] == 1 and rebuilt["created"] == 0
     assert client.get(f"/api/incidents/{incident.id}").json()["status"] == "investigating"
+
+
+# ----- false positives leave correlation (live-dns branch) ------------------------------------
+def _incidents(db) -> list[Incident]:
+    db.expire_all()
+    return list(db.scalars(select(Incident).order_by(Incident.id)))
+
+
+def _links(db, incident: Incident) -> set[int]:
+    return set(db.scalars(select(IncidentAlert.alert_id).where(IncidentAlert.incident_id == incident.id)))
+
+
+def test_marking_the_phishing_alert_false_positive_removes_the_incident(client, db) -> None:
+    phish = phishing(db)
+    scan = network(db, CLICK + timedelta(minutes=10))
+    run(db, phish, scan)
+    assert len(_incidents(db)) == 1
+    assert client.patch(f"/api/alerts/{phish.id}", json={"status": "false_positive"}).status_code == 200
+    assert _incidents(db) == []  # no phishing alert left: R1 no longer holds
+    # A new network alert does not link to a false positive either.
+    later = network(db, CLICK + timedelta(minutes=50), alert_type="BruteForce", source="ids-ml")
+    run(db, later)
+    assert _incidents(db) == []
+    # Back to "new": the incident comes back with both network alerts.
+    client.patch(f"/api/alerts/{phish.id}", json={"status": "new"})
+    incidents = _incidents(db)
+    assert len(incidents) == 1 and _links(db, incidents[0]) == {phish.id, scan.id, later.id}
+
+
+def test_marking_one_of_two_network_alerts_false_positive_updates_the_incident(client, db) -> None:
+    phish = phishing(db)
+    scan = network(db, CLICK + timedelta(minutes=10))
+    brute = network(db, CLICK + timedelta(minutes=30), alert_type="BruteForce", source="ids-ml", score=0.95)
+    run(db, phish, scan, brute)
+    [incident] = _incidents(db)
+    score_before = incident.combined_score
+    client.patch(f"/api/alerts/{brute.id}", json={"status": "false_positive"})
+    [after] = _incidents(db)
+    assert after.id == incident.id  # same incident, kept its id
+    assert _links(db, after) == {phish.id, scan.id}
+    assert after.combined_score < score_before and "BruteForce" not in after.title
+    assert "marked false positive" in after.notes[-1]["text"] and f"#{brute.id} unlinked" in after.notes[-1]["text"]
+    # Marking the LAST network alert false positive removes the incident.
+    client.patch(f"/api/alerts/{scan.id}", json={"status": "false_positive"})
+    assert _incidents(db) == []

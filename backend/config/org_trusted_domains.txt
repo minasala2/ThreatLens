@@ -1,0 +1,23 @@
+# Organisation trusted list (customer-configurable allowlist, live-dns branch).
+#
+# Domains THIS organisation trusts: local universities, government, news and telecoms that a
+# global popularity list (Tranco) under-ranks. A host equal to a listed domain or ending in
+# ".<domain>" is shown as "Safe (organisation trusted list)" by the Phishing Scanner and is not
+# scored in live DNS mode. OpenPhish still wins: a listed host is always "Phishing".
+#
+# This is NOT a model fix. The URL model over-scores real hosts with subdomains (it was trained
+# on homepages); the real fix (num_dots counted on the registered part only + retrain) is
+# post-hackathon work. Edit this file to fit your organisation; restart is not needed.
+#
+# Format: one domain per line, '# comment' allowed.
+
+univsul.edu.iq
+uod.ac
+gov.krd
+kurdistan24.net
+rudaw.net
+asiacell.com
+fastlink.krd
+korektel.com
+qi.iq
+fib.iq

@@ -55,8 +55,7 @@ export function LivePanel() {
     mutationFn: api.liveCheck,
     onSuccess: (s) => {
       setStatus(s);
-      void client.invalidateQueries({ queryKey: ["alerts"] });
-      void client.invalidateQueries({ queryKey: ["dashboard"] });
+      void client.invalidateQueries({ queryKey: ["security"] }); // alerts, incidents, dashboard
     },
     onError,
   });

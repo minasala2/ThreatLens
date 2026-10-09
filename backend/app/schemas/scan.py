@@ -46,7 +46,7 @@ class ScanOut(BaseModel):
     probability: float
     verdict: str  # the model alone
     final_verdict: str  # after OpenPhish and the well-known-domain allowlist (6b)
-    final_basis: str  # model | intel | allowlist
+    final_basis: str  # model | intel | allowlist | org (organisation trusted list)
     reputation: dict[str, Any] | None
     threshold: float
     safe_cutoff: float

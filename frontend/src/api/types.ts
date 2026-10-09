@@ -687,7 +687,7 @@ export interface ScanResult {
   probability: number;
   verdict: Verdict; // the model alone
   final_verdict: string; // after OpenPhish and the well-known-domain allowlist (6b)
-  final_basis: "model" | "intel" | "allowlist";
+  final_basis: "model" | "intel" | "allowlist" | "org"; // org = organisation trusted list (live-dns)
   reputation: Reputation | null;
   threshold: number;
   safe_cutoff: number;
@@ -708,7 +708,7 @@ export interface ScanResult {
 
 export interface Reputation {
   trusted: boolean;
-  status: "well_known" | "platform" | "unknown" | "ip" | "unavailable";
+  status: "well_known" | "org_trusted" | "platform" | "unknown" | "ip" | "unavailable";
   detail: string;
   registered_domain: string;
   tranco_rank: number | null;

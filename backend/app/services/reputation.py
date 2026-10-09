@@ -9,6 +9,10 @@ for the hackathon a reputation layer sits AFTER the model:
     ... and never for an IP address.
     (OpenPhish listing beats the allowlist; that rule lives in scanner.py.)
 
+ORGANISATION TRUSTED LIST (live-dns branch): config/org_trusted_domains.txt, checked FIRST
+(before Tranco): local domains this organisation trusts and that Tranco under-ranks
+(univsul.edu.iq, gov.krd, ...). A customer-configurable allowlist, NOT a model fix.
+
 Registered domain uses the Public Suffix List WITH its private section (bundled snapshot, no
 network). That section lists platforms such as web.app or github.io as suffixes, so for
 'x.web.app' the registered domain is 'x.web.app' itself, which is not in Tranco. The model's
@@ -34,6 +38,7 @@ from app.services.features.hosts import is_ip, normalise_host
 
 TOP_N = 10_000
 PLATFORMS_FILE = Path(__file__).resolve().parents[2] / "config" / "hosting_platforms.txt"
+ORG_TRUSTED_FILE = Path(__file__).resolve().parents[2] / "config" / "org_trusted_domains.txt"
 
 # include_psl_private_domains=True is the important difference from features/hosts.py.
 PRIVATE_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True)
@@ -62,6 +67,20 @@ def load_platforms(path: Path = PLATFORMS_FILE) -> dict[str, str]:
             continue
         out[text.lower()] = group
     return out
+
+
+def load_org_trusted(path: Path = ORG_TRUSTED_FILE) -> set[str]:
+    """The organisation's trusted domains (read every time: editing the file needs no restart)."""
+    if not path.exists():
+        return set()
+    lines = (line.split("#", 1)[0].strip().lower() for line in path.read_text(encoding="utf-8").splitlines())
+    return {line.rstrip(".") for line in lines if line}
+
+
+def org_trusted_domain(host: str, org: set[str] | None = None) -> str | None:
+    """The listed domain that covers `host` ('www2.univsul.edu.iq' -> 'univsul.edu.iq'), else None."""
+    org = load_org_trusted() if org is None else org
+    return next((d for d in sorted(org) if host == d or host.endswith("." + d)), None)
 
 
 def _newest_tranco() -> tuple[int, str, str | None] | None:
@@ -97,8 +116,10 @@ def tranco_ranks(top_n: int = TOP_N) -> dict[str, Any]:
         return dict(_tranco)
 
 
-def check(host: str, platforms: dict[str, str] | None = None, ranks: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Is this host on a well-known domain? Returns trusted flag, reason and the evidence."""
+def check(host: str, platforms: dict[str, str] | None = None, ranks: dict[str, Any] | None = None,
+          org: set[str] | None = None) -> dict[str, Any]:
+    """Is this host trusted (organisation list, then well-known domain)? Returns trusted flag,
+    status, reason and the evidence."""
     platforms = load_platforms() if platforms is None else platforms
     tranco = tranco_ranks() if ranks is None else ranks
     domain = registered_domain(host)
@@ -106,6 +127,10 @@ def check(host: str, platforms: dict[str, str] | None = None, ranks: dict[str, A
             "tranco_downloaded_at": tranco["downloaded_at"], "tranco_rank": None, "top_n": TOP_N}
     if is_ip(host):
         return {**base, "trusted": False, "status": "ip", "detail": "IP addresses are never on the allowlist."}
+    listed = org_trusted_domain(host, org)
+    if listed is not None:
+        return {**base, "trusted": True, "status": "org_trusted", "org_domain": listed,
+                "detail": f"{listed} is on the organisation trusted list (config/org_trusted_domains.txt)."}
     if tranco["dataset_id"] is None:
         return {**base, "trusted": False, "status": "unavailable",
                 "detail": "No Tranco list imported (Datasets page, Import from source), so no allowlist."}
