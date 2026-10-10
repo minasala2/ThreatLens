@@ -1,14 +1,18 @@
 import { Bell, BellOff, BellRing, Siren } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { enableAlerts, notificationPermission, soundUnlocked, testAlarm } from "../../lib/notify";
 import { toast } from "../../lib/toast";
 
 /** "Enable alerts": one click asks for desktop-notification permission and unlocks the sound.
- * "Test alarm" (after that) plays the siren and banner for a fake incident, nothing is saved. */
+ * "Test alarm" (after that) plays the siren and banner for a fake incident, nothing is saved.
+ * It is only shown with ?demo=1 in the URL, so a normal user never sets off a fake alarm. */
 export function EnableAlertsButton() {
   const [permission, setPermission] = useState(notificationPermission());
   const [soundOn, setSoundOn] = useState(soundUnlocked());
+  const [params] = useSearchParams();
+  const demo = params.get("demo") === "1";
 
   const click = async () => {
     const result = await enableAlerts();
@@ -19,7 +23,7 @@ export function EnableAlertsButton() {
     else if (result === "unsupported") toast.info("This browser has no desktop notifications. The sound and the red messages still work.");
   };
 
-  const test = (
+  const test = demo && (
     <button type="button" className="btn-secondary" onClick={testAlarm} disabled={!soundOn}
             title={soundOn ? "Siren and red banner for a fake incident (nothing is saved)" : "Click Enable alerts first: browsers only play sound after a click"}>
       <Siren className="h-4 w-4" aria-hidden /> Test alarm
