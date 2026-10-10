@@ -4,13 +4,21 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-slate-950 font-sans text-slate-200 antialiased;
+  }
+  ::selection {
+    background: rgba(239, 29, 38, 0.35);
+  }
+  /* Dark scrollbars so panels do not show bright system scrollbars. */
+  * {
+    scrollbar-color: #3d3d3d #1b1b1b;
   }
 }
 
 @layer components {
   .card {
     @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -16px rgba(0, 0, 0, 0.8);
   }
   .btn {
     @apply inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
@@ -18,7 +26,8 @@
       disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-900;
   }
   .btn-primary {
-    @apply btn bg-indigo-600 text-white hover:bg-indigo-700;
+    @apply btn bg-indigo-600 font-semibold text-white hover:bg-indigo-500;
+    box-shadow: 0 0 0 1px rgba(239, 29, 38, 0.4), 0 6px 18px -8px rgba(239, 29, 38, 0.6);
   }
   .btn-secondary {
     @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-100
@@ -37,11 +46,11 @@
 
 /* Emergency banner for high/critical incidents (sat-polish): flashes between two reds. */
 @keyframes alarm-flash {
-  0%, 100% { background-color: #b91c1c; }
-  50% { background-color: #ef4444; }
+  0%, 100% { background-color: #cd2026; }
+  50% { background-color: #ef1d26; }
 }
 .alarm-flash {
-  background-color: #b91c1c;
+  background-color: #cd2026;
   animation: alarm-flash 0.8s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
