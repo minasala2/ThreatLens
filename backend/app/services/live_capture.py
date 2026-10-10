@@ -31,12 +31,14 @@ import logging
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models.app_setting import AppSetting
 from app.services import network_alerts, network_rules
@@ -117,20 +119,72 @@ def save_home_net(session: Session, cidrs: list[str]) -> None:
 
 
 # ----- the rule check (pure enough to test without a network card) ---------------------------
-def check_rows(session: Session, rows: list[Row], home: tuple) -> dict[str, Any]:  # type: ignore[type-arg]
-    """Run the port-scan rule on SYN rows and save alerts through the existing alert code."""
-    result: dict[str, Any] = {"syn_packets": len(rows), "windows_fired": 0, "created": [], "extended": []}
-    if not rows:
-        return result
+@dataclass
+class SlowState:
+    """What the slow-scan rule remembers between 60 s checks (sat-polish).
+
+    history:  SYN rows of the last 10 minutes that the one-minute rule did NOT catch;
+    reported: per source, the newest flow time already put into an alert, so each check adds
+              only NEW flows to the slow-scan alert instead of the whole window again.
+    """
+    history: list[Row] = field(default_factory=list)
+    reported: dict[str, datetime] = field(default_factory=dict)
+
+
+def _frame(rows: list[Row]) -> pd.DataFrame:
     flows = pd.DataFrame(rows, columns=["time", "src", "sport", "dst", "dport"])
     flows["time"] = pd.to_datetime(flows["time"])
+    return flows
+
+
+def _slow_episodes(flows: pd.DataFrame, state: SlowState, home: tuple) -> list[network_alerts.Episode]:  # type: ignore[type-arg]
+    """Slow-scan episodes over the remembered history plus this batch's non-fast flows."""
+    settings = get_settings()
+    window = pd.Timedelta(minutes=settings.slow_scan_window_minutes)
+    newest = flows["time"].max()
+    state.history = [r for r in state.history if pd.Timestamp(r[0]) > newest - window]
+    every = _frame(state.history) if state.history else flows.iloc[0:0]
+    slow, hit = network_rules.slow_scan_windows(every, None, settings.slow_scan_min_ports, window)
+    if slow.empty:
+        return []
+    hits = every[hit.to_numpy()].copy()
+    already = pd.to_datetime(hits["src"].map(lambda s: pd.Timestamp(state.reported.get(s, pd.Timestamp.min))))
+    hits = hits[hits["time"] > already]
+    if hits.empty:
+        return []
+    hits["host"], hits["role"] = network_rules.hosts_for(hits["src"], hits["dst"], home)
+    for src, part in hits.groupby("src"):
+        state.reported[str(src)] = part["time"].max().to_pydatetime()
+    return network_alerts.rule_episodes(network_rules.SLOW_SCAN, hits, slow)
+
+
+def check_rows(session: Session, rows: list[Row], home: tuple, state: SlowState | None = None) -> dict[str, Any]:  # type: ignore[type-arg]
+    """Run the port-scan rules on SYN rows and save alerts through the existing alert code.
+
+    One-minute rule on this batch; slow rule (sat-polish) on the last 10 minutes of SYNs the
+    one-minute rule did not catch. `state` carries that history from one check to the next
+    (None = a fresh state: only this batch, as the tests use it)."""
+    state = SlowState() if state is None else state
+    result: dict[str, Any] = {"syn_packets": len(rows), "windows_fired": 0, "slow_windows_fired": 0,
+                              "created": [], "extended": []}
+    if not rows:
+        return result
+    flows = _frame(rows)
     scans = network_rules.port_scan_windows(flows)
     result["windows_fired"] = int(len(scans))
-    if scans.empty:
+    fast = network_rules.scan_hit_mask(flows, scans) if not scans.empty else pd.Series(False, index=flows.index)
+    state.history.extend(r for r, f in zip(rows, fast.to_numpy()) if not f)
+    episodes: list[network_alerts.Episode] = []
+    if not scans.empty:
+        hits = flows[fast.to_numpy()].copy()
+        hits["host"], hits["role"] = network_rules.hosts_for(hits["src"], hits["dst"], home)
+        episodes = network_alerts.rule_episodes(network_rules.PORT_SCAN, hits, scans)
+    slow_eps = _slow_episodes(flows, state, home)
+    result["slow_windows_fired"] = len(slow_eps)
+    slow_eps, _ = network_alerts.fold_slow_into_scans(episodes, slow_eps)
+    episodes = [*episodes, *slow_eps]
+    if not episodes:
         return result
-    hits = flows[network_rules.flow_hits(flows, scans, scans.iloc[0:0]) != ""].copy()
-    hits["host"], hits["role"] = network_rules.hosts_for(hits["src"], hits["dst"], home)
-    episodes = network_alerts.rule_episodes(network_rules.PORT_SCAN, hits, scans)
     network_alerts.rule_severity(episodes, [])  # no ML on live traffic: rule-only = at most medium
     saved = network_alerts.save(session, episodes, analysis_id=None, model_id=None)
     result.update(saved)
@@ -148,6 +202,7 @@ class LiveCapture:
         self._timer: threading.Thread | None = None
         self._stop = threading.Event()
         self._buffer: list[Row] = []
+        self._slow = SlowState()
         self._recent: deque[float] = deque(maxlen=200_000)  # arrival times, for packets/min
         self.iface: str | None = None
         self.home_net: list[str] = []
@@ -196,6 +251,7 @@ class LiveCapture:
         with self._lock:
             self._sniffer, self.iface, self.home_net, self._home = sniffer, iface, home_net, home
             self._buffer, self.total, self.dropped, self.error = [], 0, 0, None
+            self._slow = SlowState()
             self._recent.clear()
             self.started_at, self.last_check, self.last_result = datetime.now(), None, None
         self._stop.clear()
@@ -235,11 +291,11 @@ class LiveCapture:
                 return None
             try:
                 with SessionLocal() as session:
-                    result = check_rows(session, rows, home)
+                    result = check_rows(session, rows, home, self._slow)
                 self.error = None
             except Exception as exc:  # noqa: BLE001 - keep listening; show the error in the GUI
                 logger.exception("Live rule check failed")
-                result = {"syn_packets": len(rows), "windows_fired": 0, "created": [], "extended": []}
+                result = {"syn_packets": len(rows), "windows_fired": 0, "slow_windows_fired": 0, "created": [], "extended": []}
                 self.error = f"Rule check failed: {exc}"
             self.last_check, self.last_result = datetime.now(), result
             return result

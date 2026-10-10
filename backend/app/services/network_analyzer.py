@@ -215,7 +215,21 @@ def _by_label(frame: pd.DataFrame) -> dict[str, int]:
     return {str(k): int(v) for k, v in frame["orig_label"].value_counts().items()} if frame["orig_label"].notna().any() else {}
 
 
-def rule_summary(results: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame) -> dict[str, Any]:
+def run_rules(results: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(scans, brute, slow) windows; also sets results["rule_hits"]. The slow-scan rule only sees
+    flows the one-minute port-scan rule did not catch (sat-polish)."""
+    settings = get_settings()
+    scans = network_rules.port_scan_windows(results)
+    brute = network_rules.brute_force_windows(results)
+    slow, slow_hit = network_rules.slow_scan_windows(
+        results, network_rules.scan_hit_mask(results, scans), settings.slow_scan_min_ports,
+        pd.Timedelta(minutes=settings.slow_scan_window_minutes))
+    results["rule_hits"] = network_rules.add_slow_hits(network_rules.flow_hits(results, scans, brute), slow_hit)
+    return scans, brute, slow
+
+
+def rule_summary(results: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame,
+                 slow: pd.DataFrame | None = None) -> dict[str, Any]:
     def one(rule: str, windows: pd.DataFrame, measure: str, threshold: int) -> dict[str, Any]:
         hits = results[results["rule_hits"].str.contains(rule, regex=False)]
         sources = []
@@ -229,11 +243,18 @@ def rule_summary(results: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame
         return {"threshold": threshold, "measure": measure, "windows": int(len(windows)), "sources": sources[:20],
                 "source_count": len(sources), "flows": int(len(hits)), "flows_by_label": _by_label(hits)}
 
+    settings = get_settings()
+    slow_part = one(network_rules.SLOW_SCAN, slow if slow is not None else pd.DataFrame(columns=["src", "window", "ports", "flows"]),
+                    "ports", settings.slow_scan_min_ports)
     return {
         "window_seconds": 60,
         network_rules.PORT_SCAN: one(network_rules.PORT_SCAN, scans, "ports", network_rules.PORT_SCAN_MIN_PORTS),
         network_rules.BRUTE_FORCE: one(network_rules.BRUTE_FORCE, brute, "flows", network_rules.BRUTE_FORCE_MIN_FLOWS),
+        network_rules.SLOW_SCAN: {**slow_part, "window_minutes": settings.slow_scan_window_minutes},
         "notes": [
+            f"Slow port scan: more than {settings.slow_scan_min_ports} ports from one source within a sliding "
+            f"{settings.slow_scan_window_minutes}-minute window, on flows the one-minute rule did not catch: "
+            f"{slow_part['source_count']} source(s), {slow_part['flows']:,} flows.",
             "Fixed one-minute windows: CIC-IDS2017 timestamps have minute resolution, so 30 s windows are impossible.",
             "Port scan ignores reply-direction flows (source port < 1024 to destination port >= 1024); a scanner "
             "sending from a low source port (nmap -g 53) would be missed.",
@@ -277,7 +298,7 @@ def top_sources(results: pd.DataFrame) -> list[dict[str, Any]]:
 
 
 def build_episodes(results: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame, home: tuple,  # type: ignore[type-arg]
-                   min_flows: int) -> tuple[list[network_alerts.Episode], list[network_alerts.Episode]]:
+                   min_flows: int, slow: pd.DataFrame | None = None) -> tuple[list[network_alerts.Episode], list[network_alerts.Episode]]:
     """(episodes that become alerts, ML episodes below the minimum flow count).
 
     ML episodes need >= min_flows flows; rule episodes always count. Brute force during a scan
@@ -292,7 +313,12 @@ def build_episodes(results: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFra
     brute_eps = network_alerts.rule_episodes(network_rules.BRUTE_FORCE, flagged[flagged["rule_hits"].str.contains(
         network_rules.BRUTE_FORCE, regex=False)], brute)
     brute_eps = network_alerts.fold_brute_force_into_scans(scan_eps, brute_eps)
-    rule_eps = [*scan_eps, *brute_eps]
+    slow_eps: list[network_alerts.Episode] = []
+    if slow is not None and not slow.empty:
+        slow_eps = network_alerts.rule_episodes(network_rules.SLOW_SCAN, flagged[flagged["rule_hits"].str.contains(
+            network_rules.SLOW_SCAN, regex=False)], slow)
+        slow_eps, _ = network_alerts.fold_slow_into_scans(scan_eps, slow_eps)
+    rule_eps = [*scan_eps, *slow_eps, *brute_eps]
     network_alerts.rule_severity(rule_eps, ml_eps)
     return [*ml_eps, *rule_eps], below
 
@@ -405,17 +431,16 @@ def _analyse(ctx: JobContext, analysis_id: int, path: Path, create_alerts: bool)
         ctx.log(f"Labels found: macro-F1 {metrics['macro_f1']:.6f} on {metrics['evaluated_rows']:,} rows.")
 
     ctx.update(80, "Running the rule detectors")
-    scans = network_rules.port_scan_windows(results)
-    brute = network_rules.brute_force_windows(results)
-    results["rule_hits"] = network_rules.flow_hits(results, scans, brute)
+    scans, brute, slow = run_rules(results)
     results["flagged"] = (results["pred"].notna() & (results["pred"] != NEGATIVE)) | results["rule_hits"].ne("")
-    rules = rule_summary(results, scans, brute)
+    rules = rule_summary(results, scans, brute, slow)
     ctx.log(f"Rules: port_scan fired in {len(scans)} window(s) ({rules['port_scan']['source_count']} source(s)); "
-            f"brute_force in {len(brute)} window(s) ({rules['brute_force']['source_count']} source(s)).")
+            f"brute_force in {len(brute)} window(s) ({rules['brute_force']['source_count']} source(s)); "
+            f"slow scan from {rules['slow_scan']['source_count']} source(s).")
 
     ctx.update(85, "Grouping flagged flows into alerts")
     home = network_rules.parse_home_net(settings.home_net)
-    episodes, below = build_episodes(results, scans, brute, home, settings.ml_alert_min_flows)
+    episodes, below = build_episodes(results, scans, brute, home, settings.ml_alert_min_flows, slow)
     alerts_info: dict[str, Any] = {"enabled": create_alerts,
                                    "episodes": _episode_counts(episodes, below, settings.ml_alert_min_flows),
                                    "attack_coverage": attack_coverage(results, episodes, below),

@@ -81,3 +81,47 @@ def test_live_module_uses_no_send_functions(module) -> None:
                 names.add("*")
     assert not names & SEND_FUNCTIONS, f"send functions used: {names & SEND_FUNCTIONS}"
     assert "*" not in names, "no star imports: they would bring send() into the module"
+
+
+# ----- slow port scan in live mode (sat-polish) -----------------------------------------------
+def _minute_batches(ports_per_minute: int, minutes: int, start: datetime) -> list[list[live_capture.Row]]:
+    """One batch per 60 s check: `ports_per_minute` NEW ports each minute, laptop -> laptop."""
+    batches, port = [], 1
+    for m in range(minutes):
+        batch = []
+        for k in range(ports_per_minute):
+            batch.append((start + timedelta(minutes=m, seconds=k * 60 / ports_per_minute), LAPTOP, 50_000 + port, LAPTOP, port))
+            port += 1
+        batches.append(batch)
+    return batches
+
+
+def test_live_slow_scan_120_ports_over_8_minutes_is_one_alert(db) -> None:  # noqa: F811
+    state = live_capture.SlowState()
+    start = minute_start() - timedelta(minutes=8)
+    results = [live_capture.check_rows(db, batch, HOME, state) for batch in _minute_batches(15, 8, start)]
+    assert all(r["windows_fired"] == 0 for r in results)  # 15 per minute: the fast rule stays quiet
+    created = [a for r in results for a in r["created"]]
+    assert len(created) == 1  # fires once (at > 100 ports), then the next check only extends
+    assert any(r["extended"] == created for r in results)
+    alert = db.get(Alert, created[0])
+    assert alert.alert_type == "port_scan" and alert.host_ip == LAPTOP and alert.evidence["host_role"] == "originator"
+    assert alert.evidence["rule"]["variant"] == "slow scan (10-min window)"
+    assert alert.evidence["flow_count"] == 120  # every flow counted exactly once
+
+
+def test_live_60_ports_over_10_minutes_is_no_alert(db) -> None:  # noqa: F811
+    state = live_capture.SlowState()
+    start = minute_start() - timedelta(minutes=10)
+    results = [live_capture.check_rows(db, batch, HOME, state) for batch in _minute_batches(6, 10, start)]
+    assert all(r["created"] == [] and r["extended"] == [] for r in results)
+    assert db.scalar(select(func.count()).select_from(Alert)) == 0
+
+
+def test_live_fast_scan_still_one_alert_with_slow_state(db) -> None:  # noqa: F811
+    state = live_capture.SlowState()
+    start = minute_start()
+    first = live_capture.check_rows(db, syn_rows(60, start), HOME, state)
+    later = live_capture.check_rows(db, [(start + timedelta(seconds=70), LAPTOP, 50_999, LAPTOP, 9999)], HOME, state)
+    assert len(first["created"]) == 1 and later["created"] == [] and later["extended"] == []
+    assert state.history[-1][4] == 9999 and all(r[4] != 1 for r in state.history)  # fast-scan SYNs not kept

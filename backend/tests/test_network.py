@@ -384,3 +384,50 @@ def test_scenario_and_test_split_need_their_files_and_reset_deletes_analyses(cli
     assert out["analyses_deleted"] >= 1 and out["alerts_deleted"] >= 1
     assert client.get("/api/network/analyses").json() == [] and not folder.exists()
     assert client.get(f"/api/network/analyses/{analysis['id']}").status_code == 404
+
+
+# ----- slow port scan (sat-polish) ------------------------------------------------------------
+SCANNER = "192.168.10.8"
+
+
+def _spread(ports: int, minutes: float, start: pd.Timestamp = T0) -> list[tuple[str, str, int, pd.Timestamp, str]]:
+    """`ports` distinct ports from SCANNER, evenly over `minutes` (all judged Benign by the model)."""
+    step = pd.Timedelta(minutes=minutes) / ports
+    return [(SCANNER, "192.168.10.50", 1000 + i, start + i * step, "Benign") for i in range(ports)]
+
+
+def _build_with_slow(rows) -> tuple[list[Episode], pd.DataFrame, pd.DataFrame]:
+    frame = pd.DataFrame(rows, columns=["src", "dst", "dport", "time", "pred"])
+    frame["sport"], frame["conf"] = 40000, 0.9
+    scans, brute, slow = network_analyzer.run_rules(frame)
+    frame["flagged"] = (frame["pred"] != "Benign") | frame["rule_hits"].ne("")
+    episodes, _ = network_analyzer.build_episodes(frame, scans, brute, HOME, 5, slow)
+    return episodes, scans, slow
+
+
+def test_slow_scan_60_ports_in_10_minutes_is_not_a_scan() -> None:
+    episodes, scans, slow = _build_with_slow(_spread(60, 10))
+    assert scans.empty and slow.empty and episodes == []
+
+
+def test_slow_scan_120_ports_over_8_minutes_is_one_port_scan_alert() -> None:
+    rows = _spread(120, 8)
+    per_minute = pd.Series([r[3].floor("60s") for r in rows]).value_counts()
+    assert per_minute.max() < 50  # the one-minute rule cannot see it
+    episodes, scans, slow = _build_with_slow(rows)
+    assert scans.empty and not slow.empty
+    [ep] = episodes
+    assert (ep.source, ep.alert_type, ep.src_ip, ep.host_role) == ("ids-rule", "port_scan", SCANNER, "originator")
+    assert ep.rule["name"] == "slow_scan" and ep.rule["variant"] == "slow scan (10-min window)"
+    assert ep.rule["peak"] == 120 and ep.severity in ("low", "medium")
+    title, _ = network_alerts.describe(ep)
+    assert title.startswith("Slow port scan from 192.168.10.8: 120 ports in 10 minutes")
+
+
+def test_fast_scan_is_unchanged_and_not_reported_twice_by_the_slow_rule() -> None:
+    fast = _spread(736, 0.9)  # the scenario's peak minute
+    tail = _spread(45, 5, start=T0 + pd.Timedelta(minutes=2))  # quiet tail of the same scan
+    episodes, scans, slow = _build_with_slow([*fast, *tail])
+    assert len(scans) == 1 and slow.empty  # the slow rule never counts the fast scan's flows
+    [ep] = episodes
+    assert ep.rule["name"] == "port_scan" and ep.rule["peak"] == 736

@@ -46,6 +46,8 @@ from app.services.network_rules import (
     PORT_SCAN,
     PORT_SCAN_MIN_PORTS,
     RULE_CLASS,
+    SLOW_SCAN,
+    SLOW_SCAN_VARIANT,
 )
 
 MERGE_GAP = pd.Timedelta(minutes=5)
@@ -134,8 +136,10 @@ def ml_episodes(flagged: pd.DataFrame, gap: pd.Timedelta = MERGE_GAP) -> list[Ep
 
 
 def rule_episodes(rule: str, hits: pd.DataFrame, windows: pd.DataFrame, gap: pd.Timedelta = MERGE_GAP) -> list[Episode]:
-    """hits: flows of this rule (time, src, dst, dport, host, role); windows: its fired windows."""
-    measure = "ports" if rule == PORT_SCAN else "flows"
+    """hits: flows of this rule (time, src, dst, dport, host, role); windows: its fired windows.
+    A slow_scan episode becomes alert type PORT_SCAN, with rule name and variant in its evidence."""
+    measure = "ports" if rule in (PORT_SCAN, SLOW_SCAN) else "flows"
+    threshold = get_settings().slow_scan_min_ports if rule == SLOW_SCAN else THRESHOLDS[rule]
     episodes = []
     for src, part in _episode_rows(hits, ["src"], gap):
         src = src[0] if isinstance(src, tuple) else src
@@ -143,9 +147,12 @@ def rule_episodes(rule: str, hits: pd.DataFrame, windows: pd.DataFrame, gap: pd.
         start, end = pd.Timestamp(ep.first).floor("60s"), pd.Timestamp(ep.last)
         own = windows[(windows["src"] == src) & (windows["window"] >= start) & (windows["window"] <= end)]
         peak = own.loc[own[measure].idxmax()]
-        ep.rule = {"name": rule, "measure": measure, "threshold": THRESHOLDS[rule], "windows": int(len(own)),
+        ep.rule = {"name": rule, "measure": measure, "threshold": threshold, "windows": int(len(own)),
                    "peak": int(peak[measure]), "peak_window": peak["window"].strftime("%Y-%m-%d %H:%M")}
-        ep.score = round(1 - THRESHOLDS[rule] / ep.rule["peak"], 6)
+        if rule == SLOW_SCAN:
+            ep.alert_type = PORT_SCAN
+            ep.rule.update(variant=SLOW_SCAN_VARIANT, window_minutes=get_settings().slow_scan_window_minutes)
+        ep.score = round(1 - threshold / ep.rule["peak"], 6)
         episodes.append(ep)
     return episodes
 
@@ -177,6 +184,13 @@ def fold_brute_force_into_scans(scans: list[Episode], brutes: list[Episode],
             "note": f"repeated connections to port {ports} during the scan (brute-force pattern)",
         })
     return remaining
+
+
+def fold_slow_into_scans(scans: list[Episode], slows: list[Episode], gap: pd.Timedelta = MERGE_GAP) -> tuple[list[Episode], int]:
+    """(slow episodes that stay, how many were folded). A slow-scan episode of the same source
+    next to a one-minute scan is the same scan's quiet tail: the fast alert already covers it."""
+    keep = [s for s in slows if not any(f.src_ip == s.src_ip and _overlaps(f, s, gap) for f in scans)]
+    return keep, len(slows) - len(keep)
 
 
 def rule_severity(rule_eps: list[Episode], ml_eps: list[Episode], gap: pd.Timedelta = MERGE_GAP) -> None:
@@ -216,7 +230,13 @@ def describe(ep: Episode) -> tuple[str, list[str]]:
                          "capped at medium, because a few odd flows are often a false positive.")
     else:
         rule = ep.rule or {}
-        if ep.alert_type == PORT_SCAN:
+        if rule.get("name") == SLOW_SCAN:
+            title = f"Slow port scan from {ep.src_ip}: {rule['peak']:,} ports in {rule['window_minutes']} minutes (rule)"
+            lines = [f"{ep.src_ip} reached {rule['peak']:,} distinct destination ports within {rule['window_minutes']} minutes "
+                     f"(window ending {rule['peak_window']}), staying under the one-minute rule's {PORT_SCAN_MIN_PORTS} "
+                     f"ports per minute; the {SLOW_SCAN_VARIANT} rule fires above {rule['threshold']} ports.",
+                     f"{when}, {ep.flow_count:,} flows."]
+        elif ep.alert_type == PORT_SCAN:
             title = f"Port scan from {ep.src_ip}: {rule['peak']:,} ports in one minute (rule)"
             lines = [f"{ep.src_ip} reached {rule['peak']:,} distinct destination ports in the minute starting "
                      f"{rule['peak_window']}; the rule fires above {rule['threshold']} ports per minute.",

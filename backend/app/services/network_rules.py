@@ -17,6 +17,11 @@ Rules (hackathon scope; SYN flood is cut, see PROGRESS.md):
   low source port (nmap -g 53) is ignored too.
 * brute_force: one source opens MORE THAN 20 flows to destination port 21 (FTP) or 22 (SSH) in
   one window.
+* slow_scan (sat-polish): one source reaches MORE THAN 100 distinct destination ports within a
+  SLIDING 10-minute window (both configurable), counted only on non-reply flows that the
+  one-minute port_scan rule did NOT already catch, so a fast scan is never reported twice.
+  Sliding, not fixed buckets: a scan of 8 minutes would often be cut in half by a 10-minute
+  bucket boundary. Its alerts use alert type "port_scan" (evidence: "slow scan (10-min window)").
 """
 
 from __future__ import annotations
@@ -33,6 +38,8 @@ BRUTE_FORCE_MIN_FLOWS = 20  # fires when flows > this
 BRUTE_FORCE_PORTS = (21, 22)
 PORT_SCAN = "port_scan"
 BRUTE_FORCE = "brute_force"
+SLOW_SCAN = "slow_scan"  # rule name in rule_hits / evidence; its alerts are alert type PORT_SCAN
+SLOW_SCAN_VARIANT = "slow scan (10-min window)"
 RULE_CLASS = {PORT_SCAN: "PortScan", BRUTE_FORCE: "BruteForce"}  # the ML class each rule mirrors
 
 
@@ -61,6 +68,50 @@ def brute_force_windows(flows: pd.DataFrame, min_flows: int = BRUTE_FORCE_MIN_FL
     return table[table["flows"] > min_flows].reset_index(drop=True)
 
 
+def slow_scan_windows(flows: pd.DataFrame, exclude: pd.Series | None = None, min_ports: int = 100,
+                      window: pd.Timedelta = pd.Timedelta(minutes=10)) -> tuple[pd.DataFrame, pd.Series]:
+    """(windows, hits). Sliding window per source over non-reply flows not in `exclude`.
+
+    windows: one row per (src, minute) in which a window ENDING then held > min_ports distinct
+             ports; columns src, window (that minute), ports (the most seen), flows (in that window).
+    hits:    boolean per flow of `flows`: the flow lies inside a window that fired.
+    """
+    hits = np.zeros(len(flows), dtype=bool)
+    position = pd.Series(np.arange(len(flows)), index=flows.index)
+    use = flows[~is_reply(flows["sport"], flows["dport"])]
+    if exclude is not None:
+        use = use[~exclude.reindex(use.index, fill_value=False).to_numpy()]
+    # Cheap first cut: a source with <= min_ports distinct ports in the WHOLE input can never fire.
+    wide = use.groupby("src", observed=True)["dport"].nunique()
+    use = use[use["src"].isin(wide[wide > min_ports].index)]
+    span = int(window.value)  # nanoseconds
+    best: dict[tuple[str, int], tuple[int, int]] = {}  # (src, minute) -> (ports, flows)
+    for src, part in use.sort_values("time", kind="stable").groupby("src", sort=False, observed=True):
+        times = part["time"].to_numpy("datetime64[ns]").astype("int64")
+        ports = part["dport"].to_numpy().astype("int64")
+        inside = np.zeros(len(part) + 1, dtype=np.int64)  # +1 at a window start, -1 after its end
+        counts: dict[int, int] = {}
+        j = 0
+        for i in range(len(part)):
+            counts[ports[i]] = counts.get(ports[i], 0) + 1
+            while times[j] <= times[i] - span:  # window = (t - 10 min, t]
+                counts[ports[j]] -= 1
+                if counts[ports[j]] == 0:
+                    del counts[ports[j]]
+                j += 1
+            if len(counts) > min_ports:
+                inside[j] += 1
+                inside[i + 1] -= 1
+                key = (str(src), int(times[i] // 60_000_000_000))
+                if len(counts) > best.get(key, (0, 0))[0]:
+                    best[key] = (len(counts), i - j + 1)
+        marked = np.cumsum(inside[:-1]) > 0
+        hits[position.loc[part.index[marked]].to_numpy()] = True
+    rows = [(src, pd.Timestamp(minute * 60_000_000_000), p, f) for (src, minute), (p, f) in sorted(best.items())]
+    windows = pd.DataFrame(rows, columns=["src", "window", "ports", "flows"])
+    return windows, pd.Series(hits, index=flows.index)
+
+
 def flow_hits(flows: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame) -> pd.Series:
     """Per flow: '', 'port_scan', 'brute_force' or 'port_scan+brute_force'.
 
@@ -73,6 +124,19 @@ def flow_hits(flows: pd.DataFrame, scans: pd.DataFrame, brute: pd.DataFrame) -> 
     out = np.where(in_scan & in_brute, f"{PORT_SCAN}+{BRUTE_FORCE}",
                    np.where(in_scan, PORT_SCAN, np.where(in_brute, BRUTE_FORCE, "")))
     return pd.Series(out, index=flows.index)
+
+
+def scan_hit_mask(flows: pd.DataFrame, scans: pd.DataFrame) -> pd.Series:
+    """Flows the ONE-MINUTE port_scan rule counted (the slow rule leaves these out)."""
+    key = pd.MultiIndex.from_arrays([flows["src"], window_start(flows["time"])])
+    hit = key.isin(pd.MultiIndex.from_frame(scans[["src", "window"]])) & ~is_reply(flows["sport"], flows["dport"]).to_numpy()
+    return pd.Series(hit, index=flows.index)
+
+
+def add_slow_hits(rule_hits: pd.Series, slow: pd.Series) -> pd.Series:
+    """'' -> 'slow_scan', 'brute_force' -> 'brute_force+slow_scan' where the slow rule hit."""
+    joined = np.where(rule_hits.eq(""), SLOW_SCAN, rule_hits + "+" + SLOW_SCAN)
+    return pd.Series(np.where(slow.to_numpy(), joined, rule_hits.to_numpy()), index=rule_hits.index)
 
 
 # ----- HOME_NET: which end of a flow is "our" machine -------------------------------------------

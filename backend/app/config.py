@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     # most corr_rule_only_score_cap. Phase 8's false-link check: 5-12 normal HTTPS flows from a
     # workstation, called DoS/DDoS, were rated high/critical and made critical incidents.
     ml_small_alert_flows: int = 20
+    # Slow port scan (sat-polish): one source reaching MORE THAN this many distinct destination
+    # ports within a SLIDING window of this many minutes, counted only on flows the one-minute
+    # rule did not already catch. Catches `nmap --scan-delay` style scans that stay under
+    # 50 ports per minute. Same alert type ("port_scan"), evidence "slow scan (10-min window)".
+    slow_scan_min_ports: int = 100
+    slow_scan_window_minutes: int = 10
 
     # --- Correlation (Phase 8) ---
     # R1 possible_compromise: a host's OWN network activity (host_role "originator") that starts
