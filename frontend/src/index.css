@@ -56,3 +56,20 @@
 @media (prefers-reduced-motion: reduce) {
   .alarm-flash { animation: none; }
 }
+
+/* ----- brand-ui: textures and motion ---------------------------------------------------------- */
+
+/* Circuit texture (Dashboard and sidebar only): a very faint layer behind the content. */
+.circuit-bg {
+  position: relative;
+  isolation: isolate;
+}
+.circuit-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("/brand/circuit-bg.svg") center / cover no-repeat;
+  opacity: 0.06;
+}
