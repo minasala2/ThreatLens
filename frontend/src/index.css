@@ -73,3 +73,18 @@
   background: url("/brand/circuit-bg.svg") center / cover no-repeat;
   opacity: 0.06;
 }
+
+/* Every Recharts tooltip in the brand dark style (most charts only set font size and radius). */
+.recharts-default-tooltip {
+  background: #1b1b1b !important;
+  border: 1px solid #333333 !important;
+  border-radius: 8px;
+  color: #e5e5e5;
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.9);
+}
+.recharts-tooltip-label {
+  color: #e5e5e5 !important;
+}
+.recharts-cartesian-grid line {
+  stroke: #333333;
+}

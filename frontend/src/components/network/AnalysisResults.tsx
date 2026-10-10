@@ -21,8 +21,8 @@ import { ConfusionMatrix } from "../training/ConfusionMatrix";
 import { MetricCard } from "../training/MetricCard";
 
 const CLASSES = ["Benign", "DoS/DDoS", "BruteForce", "PortScan"];
-const RULE_COLOR = "#dc2626";
-const NOT_SCORED_COLOR = "#94a3b8";
+const RULE_COLOR = "#EF1D26";
+const NOT_SCORED_COLOR = "#5a5a5a";
 const PAGE_SIZE = 50;
 
 const showTime = (t: string) => t.replace("T", " ").slice(0, 19);
@@ -277,11 +277,11 @@ function TimelineChart({ analysis }: { analysis: NetworkAnalysis }) {
       <div className="h-72">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={tl.points} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={dark ? "#334155" : "#e2e8f0"} />
+            <CartesianGrid strokeDasharray="3 3" stroke={dark ? "#333333" : "#e2e8f0"} />
             <XAxis dataKey="t" {...AXIS} tickFormatter={(t: string) => (tl.bucket === "hour" ? t.slice(5, 13) : t.slice(11, 16))} minTickGap={24} />
-            <YAxis yAxisId="flows" {...AXIS} label={{ value: "flows", angle: -90, position: "insideLeft", fill: "#64748b", fontSize: 12 }} />
-            <YAxis yAxisId="rules" orientation="right" {...AXIS} label={{ value: "rule-hit flows", angle: 90, position: "insideRight", fill: "#64748b", fontSize: 12 }} />
-            <Tooltip contentStyle={{ background: dark ? "#0f172a" : "#fff", borderColor: dark ? "#334155" : "#e2e8f0" }} />
+            <YAxis yAxisId="flows" {...AXIS} label={{ value: "flows", angle: -90, position: "insideLeft", fill: "#A3A3A3", fontSize: 12 }} />
+            <YAxis yAxisId="rules" orientation="right" {...AXIS} label={{ value: "rule-hit flows", angle: 90, position: "insideRight", fill: "#A3A3A3", fontSize: 12 }} />
+            <Tooltip contentStyle={{ background: dark ? "#1b1b1b" : "#fff", borderColor: dark ? "#333333" : "#e2e8f0" }} />
             <Legend formatter={legendText} />
             {shown.map((c) => (
               <Bar key={c} yAxisId="flows" dataKey={c} stackId="cls" fill={seriesColor(CLASSES.indexOf(c), dark)} isAnimationActive={false} />

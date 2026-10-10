@@ -104,14 +104,14 @@ export function ThresholdTuner({ model }: { model: ModelRecord }) {
       <div style={{ height: 240 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ left: 8, right: 16, bottom: 18 }}>
-            <CartesianGrid stroke="#94a3b8" strokeOpacity={0.25} />
+            <CartesianGrid stroke="#5a5a5a" strokeOpacity={0.25} />
             <XAxis
               type="number"
               dataKey="threshold"
               domain={[0, 1]}
               ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
               {...AXIS}
-              label={{ value: "Threshold", position: "insideBottom", offset: -10, fontSize: 12, fill: "#64748b" }}
+              label={{ value: "Threshold", position: "insideBottom", offset: -10, fontSize: 12, fill: "#A3A3A3" }}
             />
             <YAxis type="number" domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} width={44} {...AXIS} />
             <Tooltip
@@ -123,7 +123,7 @@ export function ThresholdTuner({ model }: { model: ModelRecord }) {
             <Line dataKey="precision" name="Precision" stroke={seriesColor(0, dark)} strokeWidth={2} dot={false} isAnimationActive={false} />
             <Line dataKey="recall" name="Recall" stroke={seriesColor(1, dark)} strokeWidth={2} dot={false} isAnimationActive={false} />
             <Line dataKey="fpr" name="False-positive rate" stroke={seriesColor(2, dark)} strokeWidth={2} dot={false} isAnimationActive={false} />
-            <ReferenceLine x={point.threshold} stroke="#64748b" strokeDasharray="4 3" />
+            <ReferenceLine x={point.threshold} stroke="#A3A3A3" strokeDasharray="4 3" />
           </LineChart>
         </ResponsiveContainer>
       </div>

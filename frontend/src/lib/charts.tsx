@@ -5,21 +5,23 @@
 
 import { useEffect, useState } from "react";
 
+// Brand palette (brand-ui): red, light grey, mid grey, soft red. Charts keep their legends and
+// number tables, so colour is never the only way to read a series.
 const CATEGORICAL = {
-  light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"],
-  dark: ["#3987e5", "#d95926", "#199e70", "#c98500"],
+  light: ["#EF1D26", "#E5E5E5", "#8f8f8f", "#f5a9ad"],
+  dark: ["#EF1D26", "#E5E5E5", "#8f8f8f", "#f5a9ad"],
 };
 
 // Sequential blue (near zero -> high). In dark mode "near zero" recedes into the dark surface.
 const SEQUENTIAL = {
   light: ["#f1f5f9", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
-  dark: ["#1e293b", "#0d366b", "#104281", "#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6"],
+  dark: ["#272727", "#3a1a1c", "#5a1d21", "#7a1418", "#a8191f", "#CD2026", "#EF1D26", "#ff8f95"],
 };
 
 /** Legend labels in normal text colour; the coloured swatch next to them carries the identity. */
 export const legendText = (value: string) => <span className="text-slate-600 dark:text-slate-300">{value}</span>;
 
-export const AXIS = { tick: { fontSize: 12, fill: "#64748b" }, stroke: "#94a3b8" };
+export const AXIS = { tick: { fontSize: 12, fill: "#A3A3A3" }, stroke: "#3d3d3d" };
 
 /** True while the app is in dark mode (the `dark` class on <html>, see lib/theme.ts). */
 export function useIsDark(): boolean {
@@ -43,7 +45,7 @@ export function heatColor(value: number, dark: boolean): { bg: string; fg: strin
   const ramp = dark ? SEQUENTIAL.dark : SEQUENTIAL.light;
   const step = value <= 0 ? 0 : Math.min(ramp.length - 1, 1 + Math.floor(value * (ramp.length - 1)));
   const strong = step >= 4;
-  const fg = dark ? (strong ? "#0f172a" : "#e2e8f0") : strong ? "#ffffff" : "#0f172a";
+  const fg = dark ? (step >= ramp.length - 1 ? "#141414" : "#f0f0f0") : strong ? "#ffffff" : "#0f172a";
   return { bg: ramp[step], fg };
 }
 

@@ -30,14 +30,14 @@ export function CurveChart({ metrics, kind, classes }: Props) {
     <div style={{ height: 300 }}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart margin={{ left: 8, right: 16, bottom: 18 }}>
-          <CartesianGrid stroke="#94a3b8" strokeOpacity={0.25} />
+          <CartesianGrid stroke="#5a5a5a" strokeOpacity={0.25} />
           <XAxis
             type="number"
             dataKey="x"
             domain={[0, 1]}
             ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
             {...AXIS}
-            label={{ value: text.x, position: "insideBottom", offset: -10, fontSize: 12, fill: "#64748b" }}
+            label={{ value: text.x, position: "insideBottom", offset: -10, fontSize: 12, fill: "#A3A3A3" }}
           />
           <YAxis
             type="number"
@@ -45,7 +45,7 @@ export function CurveChart({ metrics, kind, classes }: Props) {
             ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
             width={52}
             {...AXIS}
-            label={{ value: text.y, angle: -90, position: "insideLeft", fontSize: 12, fill: "#64748b", style: { textAnchor: "middle" } }}
+            label={{ value: text.y, angle: -90, position: "insideLeft", fontSize: 12, fill: "#A3A3A3", style: { textAnchor: "middle" } }}
           />
           <Tooltip
             formatter={(v, name) => [Number(v).toFixed(3), name]}
@@ -58,7 +58,7 @@ export function CurveChart({ metrics, kind, classes }: Props) {
               data={[{ x: 0, y: 0 }, { x: 1, y: 1 }]}
               dataKey="y"
               name="chance"
-              stroke="#94a3b8"
+              stroke="#5a5a5a"
               strokeDasharray="4 4"
               strokeWidth={1}
               dot={false}

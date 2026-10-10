@@ -19,11 +19,11 @@ export function HBarChart({ data, max, format, valueLabel, labelWidth = 150 }: P
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ left: 4, right: 56 }} barCategoryGap={4}>
-          <CartesianGrid horizontal={false} stroke="#94a3b8" strokeOpacity={0.25} />
+          <CartesianGrid horizontal={false} stroke="#5a5a5a" strokeOpacity={0.25} />
           <XAxis type="number" domain={[0, max ?? "auto"]} tickFormatter={format} {...AXIS} />
           <YAxis type="category" dataKey="name" width={labelWidth} interval={0} {...AXIS} />
           <Tooltip
-            cursor={{ fill: "#94a3b8", fillOpacity: 0.12 }}
+            cursor={{ fill: "#5a5a5a", fillOpacity: 0.12 }}
             formatter={(v, _n, item) => [
               `${format(Number(v))}${(item.payload as { note?: string }).note ? ` (${(item.payload as { note?: string }).note})` : ""}`,
               valueLabel,
@@ -31,7 +31,7 @@ export function HBarChart({ data, max, format, valueLabel, labelWidth = 150 }: P
             contentStyle={{ fontSize: 12, borderRadius: 8 }}
           />
           <Bar dataKey="value" fill={seriesColor(0, dark)} radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false}>
-            <LabelList dataKey="value" position="right" formatter={(v) => format(Number(v))} style={{ fontSize: 11, fill: "#64748b" }} />
+            <LabelList dataKey="value" position="right" formatter={(v) => format(Number(v))} style={{ fontSize: 11, fill: "#A3A3A3" }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>

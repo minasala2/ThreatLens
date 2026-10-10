@@ -4,29 +4,30 @@ import { useEffect, useState } from "react";
 
 import type { AlertSource, AlertStatus, IncidentStatus, Severity } from "../../api/types";
 
+// Brand severity colours (brand-ui): amber is used ONLY here, for "medium".
 const SEVERITY_STYLE: Record<Severity, string> = {
-  low: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  medium: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
-  high: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300",
-  critical: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  low: "bg-slate-700 text-slate-200",
+  medium: "bg-sev-medium text-slate-950",
+  high: "bg-sev-high text-white",
+  critical: "bg-sev-critical text-white shadow-[0_0_12px_rgba(239,29,38,0.55)]",
 };
 
 /** The word is always shown, so colour is never the only signal. */
 export function SeverityBadge({ severity }: { severity: Severity }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${SEVERITY_STYLE[severity]}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${SEVERITY_STYLE[severity]}`}>
       {severity}
     </span>
   );
 }
 
 const STATUS_STYLE: Record<AlertStatus | IncidentStatus, string> = {
-  new: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-  open: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-  acknowledged: "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300",
-  investigating: "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300",
-  resolved: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
-  false_positive: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+  new: "bg-indigo-950 text-indigo-300 ring-1 ring-inset ring-indigo-800",
+  open: "bg-indigo-950 text-indigo-300 ring-1 ring-inset ring-indigo-800",
+  acknowledged: "bg-slate-800 text-slate-200 ring-1 ring-inset ring-slate-700",
+  investigating: "bg-slate-800 text-slate-200 ring-1 ring-inset ring-slate-700",
+  resolved: "bg-slate-800 text-slate-400",
+  false_positive: "bg-slate-800 text-slate-500 line-through decoration-slate-600",
 };
 
 export const statusLabel = (status: string) => status.replace("_", " ");

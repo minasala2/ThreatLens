@@ -46,10 +46,10 @@ export function LabelChart({ labels }: { labels: LabelInfo }) {
               domain={log ? [1, "auto"] : [0, "auto"]}
               allowDataOverflow
               tickFormatter={(v: number) => v.toLocaleString()}
-              tick={{ fontSize: 12, fill: "#64748b" }}
-              stroke="#94a3b8"
+              tick={{ fontSize: 12, fill: "#A3A3A3" }}
+              stroke="#5a5a5a"
             />
-            <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 12, fill: "#64748b" }} stroke="#94a3b8" />
+            <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 12, fill: "#A3A3A3" }} stroke="#5a5a5a" />
             <Tooltip
               cursor={{ fill: "currentColor", fillOpacity: 0.06 }}
               formatter={(value) => {

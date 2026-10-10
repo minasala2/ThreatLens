@@ -120,12 +120,12 @@ function AlertsByType({ d }: { d: DashboardSummary }) {
           <div style={{ height: 40 * rows.length + 40 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 40, bottom: 4, left: 8 }}>
-                <CartesianGrid horizontal={false} stroke={dark ? "#334155" : "#e2e8f0"} />
+                <CartesianGrid horizontal={false} stroke={dark ? "#333333" : "#e2e8f0"} />
                 <XAxis type="number" allowDecimals={false} {...AXIS} />
                 <YAxis type="category" dataKey="name" width={200} {...AXIS} />
                 <Tooltip
                   cursor={{ fill: dark ? "#1e293b" : "#f1f5f9" }}
-                  contentStyle={{ background: dark ? "#0f172a" : "#fff", borderColor: dark ? "#334155" : "#e2e8f0" }}
+                  contentStyle={{ background: dark ? "#1b1b1b" : "#fff", borderColor: dark ? "#333333" : "#e2e8f0" }}
                   formatter={(value) => [value, "alerts"]}
                 />
                 <Bar dataKey="count" fill={seriesColor(0, dark)} radius={[0, 4, 4, 0]} barSize={20} isAnimationActive={false}>

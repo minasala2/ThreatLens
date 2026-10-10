@@ -74,10 +74,10 @@ export function ComparePage() {
         <div style={{ height: 320 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ left: 4, right: 16 }} barGap={2} barCategoryGap="20%">
-              <CartesianGrid vertical={false} stroke="#94a3b8" strokeOpacity={0.25} />
+              <CartesianGrid vertical={false} stroke="#5a5a5a" strokeOpacity={0.25} />
               <XAxis dataKey="metric" {...AXIS} />
               <YAxis domain={[0, 1]} ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]} width={40} {...AXIS} />
-              <Tooltip formatter={(v, name) => [fmt3(Number(v)), name]} cursor={{ fill: "#94a3b8", fillOpacity: 0.12 }} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+              <Tooltip formatter={(v, name) => [fmt3(Number(v)), name]} cursor={{ fill: "#5a5a5a", fillOpacity: 0.12 }} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
               <Legend wrapperStyle={{ fontSize: 12 }} formatter={legendText} />
               {runs.map((r, i) => (
                 <Bar key={r.id} dataKey={runName(r)} fill={seriesColor(i, dark)} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
