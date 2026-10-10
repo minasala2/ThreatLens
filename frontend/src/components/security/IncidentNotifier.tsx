@@ -28,7 +28,7 @@ export function IncidentNotifier() {
     for (const i of [...incidents].sort((a, b) => a.id - b.id)) {
       if (seen.current.has(key(i))) continue;
       seen.current.add(key(i));
-      announceIncident(i.id, i.host_ip, i.title, () => navigate(`/incidents/${i.id}`));
+      announceIncident(i.id, i.host_ip, i.title, i.severity, () => navigate(`/incidents/${i.id}`));
     }
   }, [dashboard.data, navigate]);
 
