@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 
+import { IncidentNotifier } from "./security/IncidentNotifier";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -7,6 +8,7 @@ import { TopBar } from "./TopBar";
 export function Layout() {
   return (
     <div className="flex h-screen overflow-hidden">
+      <IncidentNotifier />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />

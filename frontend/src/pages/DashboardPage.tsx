@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, 
 
 import type { DashboardSummary } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
+import { EnableAlertsButton } from "../components/security/EnableAlertsButton";
 import { LiveIndicator, SOURCE_LABEL, SeverityBadge, StatusBadge, eventSpan, eventTime } from "../components/security/badges";
 import { useDashboard } from "../hooks/useSecurity";
 import { AXIS, fmt3, seriesColor, useIsDark } from "../lib/charts";
@@ -21,7 +22,10 @@ export function DashboardPage() {
           description="Incidents, alerts and the active models at a glance."
           help="'Last 24 h' uses the DATA clock: the 24 hours before the latest alert's time. The demo replays CIC-IDS2017 (July 2017), so the wall clock's last 24 h would always be empty. The page refreshes every 5 seconds."
         />
-        <LiveIndicator updatedAt={dashboard.dataUpdatedAt} isError={dashboard.isError} />
+        <div className="flex items-center gap-3">
+          <EnableAlertsButton />
+          <LiveIndicator updatedAt={dashboard.dataUpdatedAt} isError={dashboard.isError} />
+        </div>
       </div>
 
       {dashboard.isPending ? (
