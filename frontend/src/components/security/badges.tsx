@@ -82,8 +82,8 @@ export function LiveIndicator({ updatedAt, isError }: { updatedAt: number; isErr
       title="This page asks the backend for new data every 5 seconds."
     >
       <span className="relative flex h-2.5 w-2.5">
-        {!isError && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${isError ? "bg-slate-400" : "bg-emerald-500"}`} />
+        {!isError && <span className="absolute inline-flex h-full w-full rounded-full bg-brand-red opacity-60 motion-safe:animate-[ping_2.5s_cubic-bezier(0,0,0.2,1)_infinite]" />}
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${isError ? "bg-slate-500" : "bg-brand-red"}`} />
       </span>
       {isError ? "Not live: backend offline" : `Live${ago !== null ? ` · updated ${ago} s ago` : ""}`}
     </span>
