@@ -30,7 +30,7 @@ const brandRed = {
   100: "#fbd5d6",
   200: "#f8aeb1",
   300: "#ff8f95", // link / accent text on dark (6.0:1 on #272727)
-  400: "#ff5c63",
+  400: "#ff8a90", // links on dark: softer than the alert red so real alerts stand out (6:1)
   500: "#EF1D26", // bright red: primary, alerts, critical
   600: "#CD2026", // deep red: buttons (white text 5.4:1), high
   700: "#a8191f",

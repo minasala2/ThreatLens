@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  /* Native controls (date picker, select, radio, checkbox, scrollbars) in the dark brand style. */
+  html {
+    color-scheme: dark;
+    accent-color: #ef1d26;
+  }
   body {
     @apply bg-slate-950 font-sans text-slate-200 antialiased;
   }

@@ -35,8 +35,8 @@ export function SocHeader({ d, updatedAt, isError }: { d: DashboardSummary | und
     <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="sr-only">Dashboard</h1>
-        <img src="/brand/logo-horizontal-light.svg" alt="THREAT LENS" className="h-10 w-auto sm:h-12" />
-        <p className="mt-1 text-xs font-medium uppercase tracking-[0.25em] text-slate-500">Wellness starts with security</p>
+        {/* The horizontal logo already carries the tagline "Wellness starts with security" under the name. */}
+        <img src="/brand/logo-horizontal-light.svg" alt="THREAT LENS - Wellness starts with security" className="h-12 w-auto sm:h-14" />
       </div>
 
       <div
