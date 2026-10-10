@@ -221,6 +221,21 @@ Goal: while live mode runs, score the hostnames this laptop looks up in DNS with
 
 Checks: pytest 273 passed (6 new: org list match + manual scan, FP removes incident / FP updates incident, DNS platform+OpenPhish alerts, org host not scored in DNS mode); `npm run build` clean. **Dry run, same rules as the live code, nothing stored:** fresh 5-min capture 18:01 (same 9 sites + demo; 386 queries, 129 names): 121 Tranco-trusted, 5 org-trusted, 1 skipped, 1 needs review (lh3.googleusercontent.com 0.9713), demo caught (0.5776), **0 alerts excluding the demo**. Same result on the 17:42 sample (184 names: 0, univsul.edu.iq now org-trusted) and the 17:27 sample (136 names: 0).
 
+## sat-polish branch (2026-10-10, judging day; NOT merged until the student says so)
+
+Branch `sat-polish` from main @ 6a943ac; one commit per item.
+1. **New-incident notification** (c5b3e65): `IncidentNotifier` in the Layout reuses the 5 s Dashboard poll; an incident not seen before (key id + created_at, because "Reset demo data" restarts SQLite ids at 1) gives a red toast "New incident: Possible compromise of <host>", a two-tone beep (Web Audio, no file) and a desktop notification (click opens the incident). "Enable alerts" on the Dashboard asks permission once and unlocks the sound (browsers only allow both after a click; the sound unlock is lost on page reload). No backend change.
+2. **"What to do now"** (e8be591): template steps for possible_compromise on the incident page, filled from evidence (host, scan targets from dst_ips, clicked hostname); "Suggested steps. A human decides." No LLM.
+3. **Slow port-scan rule** (cb3b619): > `slow_scan_min_ports` (100) distinct ports from one source in a SLIDING `slow_scan_window_minutes` (10) window, counted only on non-reply flows the one-minute rule did not catch; slow episodes next to a fast scan of the same source are folded. Alert type `port_scan`, evidence `rule.variant` "slow scan (10-min window)". Live mode keeps a 10-minute history of non-fast SYNs and a per-source "reported until" time, so each 60 s check only adds new flows. **Demo results unchanged** (scratch DB, before vs after): scenario 1 alert (port_scan 736 ports/min), test split would make 25 (macro-F1 0.860674); slow rule fired on 0 sources / 0 flows in both. Live, real nmap on loopback: `nmap -sT --scan-delay 1500ms -p 1-150 <IP>` (248 s, at most 42 SYNs per minute): fast rule silent, slow-scan alert created at the 3rd check ("107 ports in 10 minutes"), then extended twice; 1 alert.
+4. **Hide unfinished** (60da2d5): Reports and Help moved to `HIDDEN_NAV_ITEMS` (no sidebar entry, no route); the "P9/P10/P12" sidebar badges and the disabled "PCAP" / "Lab builder" "(after the hackathon)" tabs removed; phase/hackathon wording replaced in the GUI and in request-time backend messages.
+
+Checks: pytest 279 passed (6 new slow-scan tests: file mode 60 ports/10 min no, 120 ports/8 min yes, fast scan unchanged; live mode the same three); `npm run build` clean.
+
+Known issues (sat-polish):
+- The laptop IP changed overnight (now 10.157.164.74 on the new Wi-Fi); scanning an IP the laptop no longer has made nmap stall ("Host seems down", SynSent forever). Always copy the IP from the Live panel.
+- Stored model cards (backend/data/models/registry/run-13, run-20, run-28/MODEL_CARD.md) still contain "Phase 4 threshold", "Phase 4 re-fit", "Phase 7's rule-based ...", "Phase 8 correlation scenario": written at registration; new or re-saved cards use the new wording.
+- A slow-scan alert's title keeps the port count of its FIRST check (107), like every extended alert; the evidence peak grows.
+
 ## Experiment results (for the report)
 
 <!-- Claude: after Phase 4 and later, record the best macro-F1 per task and where the full results live. -->
