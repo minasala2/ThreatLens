@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 
 import type { IncidentDetail, IncidentStatus } from "../api/types";
 import { AlertEvidence } from "../components/security/AlertEvidence";
+import { WhatToDoNow } from "../components/security/WhatToDoNow";
 import {
   LiveIndicator,
   SOURCE_LABEL,
@@ -51,6 +52,7 @@ export function IncidentDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <WhatToDoNow inc={inc} />
           <Timeline inc={inc} />
         </div>
         <div className="space-y-6">
