@@ -88,7 +88,7 @@ def lookup(host: str) -> dict[str, dict[str, Any]]:
     out = {"openphish": openphish(host)}
     for key, name in OTHER_PROVIDERS.items():
         out[key] = {"provider": key, "name": name, "status": NOT_CONFIGURED,
-                    "detail": "Live lookups are not part of the hackathon build."}
+                    "detail": "Live lookups are not enabled in this version."}
     return out
 
 

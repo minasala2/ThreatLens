@@ -22,7 +22,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
 import { TrainingPage } from "./pages/TrainingPage";
 
-// Real pages, by path. Every other sidebar item shows a "Coming in Phase N" card.
+// Real pages, by path. A sidebar item without one would show the placeholder card (none left).
 const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/system": SystemPage,
   "/datasets": DatasetsPage,

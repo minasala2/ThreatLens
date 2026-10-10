@@ -350,7 +350,7 @@ def test_saved_threshold_is_used_by_inference_and_the_card(client, url_model) ->
         top = max(out["results"], key=lambda r: r["score"])
         assert out["threshold"] == threshold and top["label"] == expected
     card = client.get(f"/api/models/{url_model['id']}").json()["card"]
-    assert "tuned on validation" in card and "Phase 4 threshold was" in card
+    assert "tuned on validation" in card and "training threshold was" in card
     # The smoke test follows the CURRENT threshold, so re-activation still passes.
     assert _activate(client, url_model["id"]).status_code == 200
     client.put(f"/api/models/{url_model['id']}/threshold", json={"threshold": url_model["threshold_phase4"]})

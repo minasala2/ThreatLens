@@ -1,5 +1,6 @@
 // Every page in the app, in sidebar order (BUILD_PLAN Appendix F).
-// `phase` says when a page gets built; pages not built yet show a "Coming in Phase N" card.
+// `phase` says when a page gets built. Unfinished pages are kept in HIDDEN_NAV_ITEMS: they are not
+// in the sidebar and have no route, so nobody lands on a placeholder during the demo (sat-polish).
 
 import {
   AlertTriangle,
@@ -41,9 +42,13 @@ export const NAV_ITEMS: NavItem[] = [
   { path: "/network", label: "Network Analyzer", icon: Network, phase: 7, description: "Analyse flow files for DoS/DDoS, brute force and port scans (model + rules)." },
   { path: "/alerts", label: "Alerts", icon: AlertTriangle, phase: 8, description: "Triage alerts raised by the detectors." },
   { path: "/incidents", label: "Incidents", icon: ShieldAlert, phase: 8, description: "Correlated groups of alerts about the same host." },
-  { path: "/reports", label: "Reports", icon: FileText, phase: 10, description: "One-click experiment reports and benchmarks." },
   { path: "/settings", label: "Settings", icon: Settings, phase: 9, description: "Users, API keys and application settings." },
   { path: "/system", label: "System", icon: Server, phase: 0, description: "Backend health and background jobs." },
+];
+
+/** Not built yet: hidden from the sidebar and the router until they exist. */
+export const HIDDEN_NAV_ITEMS: NavItem[] = [
+  { path: "/reports", label: "Reports", icon: FileText, phase: 10, description: "One-click experiment reports and benchmarks." },
   { path: "/help", label: "Help", icon: BookOpen, phase: 12, description: "How to use ThreatLens, step by step." },
 ];
 

@@ -76,7 +76,7 @@ export function ThresholdTuner({ model }: { model: ModelRecord }) {
         />
         <div className="mt-1 flex flex-wrap gap-2 text-xs">
           <button type="button" className="btn-secondary px-2 py-1 text-xs" onClick={() => setIndex(indexAt(thresholds, c.phase4_threshold))}>
-            <RotateCcw className="h-3 w-3" aria-hidden /> Phase 4 threshold ({c.phase4_threshold.toFixed(4)}, F1-best on validation)
+            <RotateCcw className="h-3 w-3" aria-hidden /> Training threshold ({c.phase4_threshold.toFixed(4)}, F1-best on validation)
           </button>
           {c.current_threshold !== null && Math.abs(c.current_threshold - c.phase4_threshold) > 1e-12 && (
             <button type="button" className="btn-secondary px-2 py-1 text-xs" onClick={() => setIndex(indexAt(thresholds, c.current_threshold!))}>
@@ -134,7 +134,7 @@ export function ThresholdTuner({ model }: { model: ModelRecord }) {
         </button>
         <span className="text-xs text-slate-500">
           {changed ? "Not saved yet." : "This is the threshold inference uses now."} The test macro-F1 on the Models table stays the
-          Phase 4 number (measured at {c.phase4_threshold.toFixed(4)}).
+          training number (measured at {c.phase4_threshold.toFixed(4)}).
         </span>
       </div>
     </div>

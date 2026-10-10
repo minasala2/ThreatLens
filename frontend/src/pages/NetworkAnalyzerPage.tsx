@@ -1,4 +1,4 @@
-import { AlertTriangle, Download, FileUp, Lock, Play } from "lucide-react";
+import { AlertTriangle, Download, FileUp, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { API_URL } from "../api/client";
@@ -20,11 +20,11 @@ const ALERTS_DEFAULT: Record<AnalysisSource, boolean> = { test_split: false, sce
 
 const SOURCES: { id: AnalysisSource; label: string; hint: string }[] = [
   { id: "upload", label: "Upload a flow CSV", hint: "CIC-IDS2017 columns: Source/Destination IP and Port, Protocol, Timestamp and the model's feature columns. A 'Label' column is optional (enables evaluation)." },
-  { id: "test_split", label: "Test split (server)", hint: "The cleaned test split the active model was evaluated on in Phase 4 (658,513 flows). Use it to check the model reproduces its test macro-F1." },
+  { id: "test_split", label: "Test split (server)", hint: "The cleaned test split the active model was evaluated on during training (658,513 flows). Use it to check the model reproduces its test macro-F1." },
   { id: "scenario", label: "Demo scenario (server)", hint: "All flows of the infiltration victim 192.168.10.8 on 2017-07-06 14:00-16:00." },
 ];
 
-const LATER_TABS = ["PCAP", "Lab builder"];
+// PCAP and Lab builder tabs are future work: not shown (sat-polish).
 
 /**
  * Network Analyzer (hackathon scope, Mode A only): analyse a flow file with the active network
@@ -56,11 +56,6 @@ export function NetworkAnalyzerPage() {
         <button type="button" role="tab" aria-selected={tab === "live"} className={tabClass(tab === "live")} onClick={() => setTab("live")}>
           Live
         </button>
-        {LATER_TABS.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={false} disabled title="After the hackathon" className="-mb-px flex cursor-not-allowed items-center gap-1 border-b-2 border-transparent px-3 py-2 text-sm text-slate-400">
-            <Lock className="h-3 w-3" aria-hidden /> {t} <span className="text-[10px]">(after the hackathon)</span>
-          </button>
-        ))}
       </div>
 
       {tab === "live" && <LivePanel />}
@@ -192,7 +187,7 @@ function StartPanel({ onStarted }: { onStarted: (analysisId: number) => void }) 
         <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           This is an evaluation run on 658,513 labelled flows. With alerts on it adds about 25 alerts to the alert table
-          (and to the Phase 8 dashboard). Usually leave this off.
+          (and to the Dashboard). Usually leave this off.
         </p>
       )}
 

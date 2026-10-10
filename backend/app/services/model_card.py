@@ -55,13 +55,13 @@ def _decision(meta: dict[str, Any]) -> str:
     text = f"{meta['classes'][1]} when score >= {threshold:.4f} ({meta.get('threshold_source')})"
     phase4 = meta.get("threshold_phase4")
     if phase4 is not None and abs(phase4 - threshold) > 1e-12:
-        text += f"; Phase 4 threshold was {phase4:.4f}"
+        text += f"; training threshold was {phase4:.4f}"
     return text
 
 
 def _metric_lines(meta: dict[str, Any], summary: dict[str, Any]) -> list[str]:
     phase4 = meta.get("threshold_phase4")
-    at = f" at the Phase 4 threshold {phase4:.4f}" if phase4 is not None else ""
+    at = f" at the training threshold {phase4:.4f}" if phase4 is not None else ""
     lines = [f"- Macro-F1: test **{_f(summary.get('test_macro_f1'))}**{at}, validation {_f(summary.get('validation_macro_f1'))}"]
     honest = summary.get("test_macro_f1_without_free_hosting")
     if honest:
@@ -87,13 +87,13 @@ def _limitations(meta: dict[str, Any], summary: dict[str, Any]) -> list[str]:
         if weak and weak["precision"] < 0.9:
             items.append(f"{weak['class']} precision is only {_f(weak['precision'])} (recall {_f(weak['recall'])}): "
                          f"many flows predicted {weak['class']} are really another class (mostly DoS/DDoS). "
-                         "Phase 7's rule-based port-scan detector complements it.")
+                         "The Network Analyzer's rule-based port-scan detector complements it.")
         items += [
             "Per-flow model: a port scan or brute force is many small flows, each of which can look normal on its own.",
             "Trained on CIC-IDS2017 (2017 lab traffic); Benign test rows come from the same days as training, so "
             "real networks will score lower (dataset shift).",
             "CIC labels the infiltration victim's internal scan as BENIGN (label noise); Infiltration is not a class "
-            "(36 rows, kept for the Phase 8 correlation scenario).",
+            "(36 rows, kept for the correlation demo scenario).",
             "Flows with Infinity/NaN values are not scored (training dropped them).",
             "Inputs must use CICFlowMeter's feature definitions; another flow tool's columns with the same names "
             "may mean something different.",

@@ -51,7 +51,7 @@ CURVE_POINTS = 400
 # The two free-hosting groups that landed in the URL test split (Phase 4 known issue): all
 # phishing, all caught. Test macro-F1 without them is the honest URL estimate.
 FREE_HOSTING_GROUPS = ("web.app", "firebaseapp.com")
-TLD_NOTE = ("Validation and the threshold used a tld_risk table fitted on the fit rows only (Phase 4 re-fit); "
+TLD_NOTE = ("Validation and the threshold used a tld_risk table fitted on the fit rows only (re-fit at training time); "
             "the test split and inference use the full-train table of the feature set. Unseen suffixes get the prior.")
 
 
@@ -68,7 +68,7 @@ def slot_for(task: str, algorithm: str) -> str:
         return SLOT_ANOMALY if algorithms.is_anomaly(algorithm) else SLOT_NETWORK
     if task == "phishing_url":
         return SLOT_URL
-    raise RegistryError(f"Task '{task}' has no activation slot in hackathon mode.")
+    raise RegistryError(f"Task '{task}' has no activation slot in this version.")
 
 
 # ----- eligibility ----------------------------------------------------------------------------
@@ -343,7 +343,7 @@ def _registry_metadata(meta: dict[str, Any], info: dict[str, Any], slot: str, su
         "feature_set_id": info["feature_set_id"],
         "extractor_version": (info["fs_config"] or {}).get("extractor_version"),
         "threshold_phase4": meta.get("threshold"),
-        "threshold_source": "Phase 4: F1-best on validation" if meta.get("threshold") is not None else meta.get("threshold_rule"),
+        "threshold_source": "Training: F1-best on validation" if meta.get("threshold") is not None else meta.get("threshold_rule"),
         "tld_risk_note": TLD_NOTE if info["task"] == "phishing_url" else None,
         "metrics": {**(meta.get("metrics") or {}),
                     "validation": {k: val.get(k) for k in ("macro_f1", "weighted_f1", "per_class", "rows") if k in val},

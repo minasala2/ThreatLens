@@ -249,7 +249,7 @@ function ScenarioSection({ scenario }: { scenario: ScenarioCheck }) {
   return (
     <Section
       title="Correlation scenario check"
-      help="Read-only look at the held-out Infiltration rows (no model). The victim counts use the raw scenario file, because a live sensor sees every flow. Phase 8 uses this to decide whether a 'many ports from one source' rule would fire."
+      help="Read-only look at the held-out Infiltration rows (no model). The victim counts use the raw scenario file, because a live sensor sees every flow. The correlation step uses this to decide whether a 'many ports from one source' rule would fire."
     >
       <dl className="mb-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="text-slate-500">Hold-out rows</dt>
@@ -295,7 +295,7 @@ function ColumnsSection({ report }: { report: CleaningReport }) {
   const c = report.columns;
   const renamed = Object.entries(c.rename_map);
   return (
-    <Section title="Columns" help="Identifier columns stay in the files (Phase 8 needs IPs and times) but are never model features.">
+    <Section title="Columns" help="Identifier columns stay in the files (correlation needs IPs and times) but are never model features.">
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="text-slate-500">Features</dt>
         <dd>

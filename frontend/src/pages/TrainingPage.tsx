@@ -153,7 +153,7 @@ function Wizard({ options }: { options: TrainingOptions }) {
               </span>
             </label>
           ))}
-          <p className="text-xs text-slate-500">Hyperparameters are the BUILD_PLAN defaults (Appendix D). Quick search and manual tuning are postponed (hackathon mode).</p>
+          <p className="text-xs text-slate-500">Hyperparameters are the BUILD_PLAN defaults (Appendix D). Quick search and manual tuning are future work.</p>
         </fieldset>
       )}
 

@@ -53,7 +53,7 @@ def build_feature_set(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]
         assert ds is not None
         task = TASK_FOR_DATASET_TYPE.get(ds.type)
         if task is None:
-            raise ValueError(f"Feature sets for {ds.type} datasets are not built in hackathon mode.")
+            raise ValueError(f"Feature sets for {ds.type} datasets are not available in this version.")
         existing = session.query(FeatureSet).filter(FeatureSet.dataset_version_id == version_id).count()
         tag = f"fs{existing + 1}"
         source = {"version_id": version_id, "version_tag": version.tag, "dataset_id": ds.id, "dataset_name": ds.name,
@@ -131,7 +131,7 @@ def _build_network(ctx: JobContext, source: dict[str, Any]) -> tuple[list[str], 
         "near_constant_share": NEAR_CONSTANT_SHARE,
         "scaling": "none: tree models (RandomForest, XGBoost) only compare values with thresholds",
         "planned_models": ["RandomForest", "XGBoost"],
-        "live_compatible": "not built: live/PCAP capture is cut in hackathon mode (future work)",
+        "live_compatible": "not built: a live/PCAP-compatible feature subset is future work",
     }
     report = {
         "kind": "network",
@@ -330,4 +330,4 @@ def _subdomain_warning(train: pd.DataFrame) -> str:
     return (f"Known limitation: {share.get('legitimate', 0):.1f}% of legitimate vs {share.get('phishing', 0):.1f}% of "
             f"phishing training hosts have a subdomain (alone: {best:.2f} balanced accuracy). PhiUSIIL's legitimate "
             "URLs are homepages, so real legitimate subdomains (mail.google.com) may be flagged. "
-            "Phase 4 trains with and without subdomain_count.")
+            "Training compares models with and without subdomain_count.")

@@ -67,7 +67,7 @@ def start_experiment(body: ExperimentIn, session: Session = Depends(get_session)
     if fs is None:
         raise HTTPException(status_code=404, detail=f"Feature set {body.feature_set_id} not found.")
     if fs.task not in TRAINABLE_TASKS:
-        raise HTTPException(status_code=400, detail=f"Training for {fs.task} feature sets is not available in hackathon mode.")
+        raise HTTPException(status_code=400, detail=f"Training for {fs.task} feature sets is not available in this version.")
     # One training job at a time: two big models at once could run a student laptop out of memory.
     if session.scalars(select(Job).where(Job.type == JOB_TYPE, Job.status.in_([QUEUED, RUNNING]))).first():
         raise HTTPException(status_code=409, detail="Another experiment is still training. Wait for it or cancel it first.")

@@ -1,7 +1,7 @@
 import { ShieldHalf } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
-import { CURRENT_PHASE, NAV_ITEMS } from "../lib/nav";
+import { NAV_ITEMS } from "../lib/nav";
 
 /** Left navigation. On narrow screens only the icons are shown. */
 export function Sidebar() {
@@ -13,7 +13,7 @@ export function Sidebar() {
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto p-2">
         <ul className="space-y-1">
-          {NAV_ITEMS.map(({ path, label, icon: Icon, phase }) => (
+          {NAV_ITEMS.map(({ path, label, icon: Icon }) => (
             <li key={path}>
               <NavLink
                 to={path}
@@ -28,11 +28,6 @@ export function Sidebar() {
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden />
                 <span className="hidden flex-1 md:inline">{label}</span>
-                {phase > CURRENT_PHASE && (
-                  <span className="hidden rounded bg-slate-100 px-1.5 text-[10px] text-slate-500 md:inline dark:bg-slate-800 dark:text-slate-400">
-                    P{phase}
-                  </span>
-                )}
               </NavLink>
             </li>
           ))}

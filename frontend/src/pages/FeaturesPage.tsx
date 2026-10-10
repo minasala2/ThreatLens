@@ -122,7 +122,7 @@ export function FeaturesPage() {
               <li>Starts from the cleaned version's feature columns; identifiers are refused.</li>
               <li>Drops constant, near-constant (one value in ≥ 99.9 % of rows) and exact-copy columns, decided on <strong>train only</strong>.</li>
               <li>No scaling: the planned models are trees (RandomForest, XGBoost).</li>
-              <li className="text-slate-500">Live-compatible subset (PCAP): future work, cut in hackathon mode.</li>
+              <li className="text-slate-500">Live-compatible subset (PCAP): future work.</li>
             </ul>
           )}
           {source?.task === "phishing_url" && (

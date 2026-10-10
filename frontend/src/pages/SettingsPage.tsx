@@ -15,7 +15,7 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="API keys for free data sources. Users and other settings arrive in Phase 9."
+        description="API keys for free data sources."
         help="Keys are stored in the local database inside backend/data (never in the code, git or this web page). After saving, the page only shows whether a key is set, never the key itself."
       />
       <section className="card space-y-5">
