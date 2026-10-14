@@ -144,7 +144,7 @@ def parse_home_net(cidrs: list[str]) -> tuple[ipaddress.IPv4Network | ipaddress.
     try:
         return tuple(ipaddress.ip_network(c.strip(), strict=False) for c in cidrs)
     except ValueError as exc:
-        raise ValueError(f"HOME_NET has an invalid network ({exc}). Fix THREATLENS_HOME_NET in backend/.env.") from None
+        raise ValueError(f"HOME_NET has an invalid network ({exc}). Fix THREATIFIER_HOME_NET in backend/.env.") from None
 
 
 @lru_cache(maxsize=200_000)

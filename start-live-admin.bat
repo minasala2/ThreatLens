@@ -1,11 +1,11 @@
 @echo off
 REM ============================================================================
-REM  ThreatLens - backend ONLY, as Administrator (live-lite branch, live mode).
+REM  Threatifier - backend ONLY, as Administrator (live-lite branch, live mode).
 REM  Only needed if Live mode says it cannot open the interface (permission).
 REM  On this laptop Npcap allows capture without admin (AdminOnly=0), so try
 REM  the normal start.bat first.
 REM
-REM  How: 1. close the "ThreatLens backend" window if it is open
+REM  How: 1. close the "Threatifier backend" window if it is open
 REM       2. right-click this file -> Run as administrator
 REM       3. double-click start.bat as usual: it sees the backend running and
 REM          only starts the frontend.
@@ -31,7 +31,7 @@ if not errorlevel 1 (
   pause
   exit /b 1
 )
-title ThreatLens backend (Administrator) - close to stop
+title Threatifier backend (Administrator) - close to stop
 cd backend
 echo  Starting the backend as Administrator on http://localhost:8000 ...
 ".venv\Scripts\python.exe" -m uvicorn app.main:app --port 8000

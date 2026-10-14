@@ -1,7 +1,7 @@
 """ScanResult and Alert (BUILD_PLAN Appendix A), built in Phase 6 and designed for Phases 7-8.
 
 Two different clocks on purpose:
-* `created_at` is when ThreatLens stored the row (UTC wall clock, like every other table).
+* `created_at` is when Threatifier stored the row (UTC wall clock, like every other table).
 * `event_time` is when the thing HAPPENED (the click, the flow). It is stored exactly as given,
   with no time-zone conversion, so a replayed CIC-IDS2017 event typed as "2017-07-07 15:20"
   lines up with the dataset's own naive timestamps. Phase 8 correlates on event_time only.

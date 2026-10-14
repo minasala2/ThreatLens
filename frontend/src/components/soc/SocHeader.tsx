@@ -36,7 +36,7 @@ export function SocHeader({ d, updatedAt, isError }: { d: DashboardSummary | und
       <div>
         <h1 className="sr-only">Dashboard</h1>
         {/* The horizontal logo already carries the tagline "Wellness starts with security" under the name. */}
-        <img src="/brand/logo-horizontal-light.svg" alt="THREAT LENS - Wellness starts with security" className="h-12 w-auto sm:h-14" />
+        <img src="/brand/logo-horizontal-light.svg" alt="THREATIFIER - Wellness starts with security" className="h-12 w-auto sm:h-14" />
       </div>
 
       <div

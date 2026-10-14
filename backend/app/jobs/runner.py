@@ -23,7 +23,7 @@ from sqlalchemy import select, update
 from app.db import SessionLocal, utcnow
 from app.models.job import CANCELLED, FAILED, FINISHED_STATUSES, QUEUED, RUNNING, SUCCEEDED, Job
 
-logger = logging.getLogger("threatlens.jobs")
+logger = logging.getLogger("threatifier.jobs")
 
 # Keep at most this many characters of log text per job so the row never grows unbounded.
 MAX_LOG_CHARS = 200_000

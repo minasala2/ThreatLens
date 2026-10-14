@@ -17,15 +17,15 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    """All tunable settings. Environment variables use the THREATLENS_ prefix."""
+    """All tunable settings. Environment variables use the THREATIFIER_ prefix."""
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
-        env_prefix="THREATLENS_",
+        env_prefix="THREATIFIER_",
         extra="ignore",
     )
 
-    app_name: str = "ThreatLens"
+    app_name: str = "Threatifier"
     version: str = __version__
     data_dir: Path = BACKEND_DIR / "data"
     log_level: str = "INFO"
@@ -48,16 +48,16 @@ class Settings(BaseSettings):
     profile_sample_rows: int = 5_000_000
     # Network timeout (seconds) for downloads from free data sources.
     download_timeout: int = 60
-    # Optional API keys may also be given here (THREATLENS_PHISHTANK_APP_KEY=... in backend/.env).
+    # Optional API keys may also be given here (THREATIFIER_PHISHTANK_APP_KEY=... in backend/.env).
     # Keys saved in the Settings page (local DB) take priority.
     phishtank_app_key: str = ""
     urlhaus_auth_key: str = ""
 
     # --- Network Analyzer (Phase 7) ---
-    # The network ThreatLens protects, like Snort/Suricata's HOME_NET. An alert's host_ip is the
+    # The network Threatifier protects, like Snort/Suricata's HOME_NET. An alert's host_ip is the
     # endpoint inside it. Default = the CIC-IDS2017 victim LAN; 172.16.0.1 (the CIC firewall/NAT
     # the attacks come through) is deliberately OUTSIDE, so attacks map to their victim.
-    # Override in backend/.env, e.g. THREATLENS_HOME_NET='["192.168.1.0/24", "10.0.0.0/8"]'.
+    # Override in backend/.env, e.g. THREATIFIER_HOME_NET='["192.168.1.0/24", "10.0.0.0/8"]'.
     home_net: list[str] = ["192.168.10.0/24"]
     # An ML episode (same class + host + source, gaps <= 5 min) becomes an alert only with at
     # least this many flows. One odd flow is a weak signal; the flow stays visible as flagged.
@@ -92,7 +92,7 @@ class Settings(BaseSettings):
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "threatlens.db"
+        return self.data_dir / "threatifier.db"
 
     @property
     def log_dir(self) -> Path:

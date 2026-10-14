@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 # Must happen BEFORE the app is imported, because settings are read at import time.
-os.environ["THREATLENS_DATA_DIR"] = tempfile.mkdtemp(prefix="threatlens-test-")
+os.environ["THREATIFIER_DATA_DIR"] = tempfile.mkdtemp(prefix="threatifier-test-")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

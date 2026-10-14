@@ -49,7 +49,7 @@ export function AlertsPage() {
       <PageHeader
         title="Alerts"
         description="Everything the phishing scanner and the network analyzer raised, newest event first."
-        help="Times are DATA times (when it happened in the dataset, e.g. 2017 for CIC-IDS2017), not when ThreatLens stored the alert. Repeats are already merged: repeat clicks within 1 h and network episodes with gaps under 5 minutes extend one alert. Click a row for the evidence."
+        help="Times are DATA times (when it happened in the dataset, e.g. 2017 for CIC-IDS2017), not when Threatifier stored the alert. Repeats are already merged: repeat clicks within 1 h and network episodes with gaps under 5 minutes extend one alert. Click a row for the evidence."
       />
 
       <div className="card mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

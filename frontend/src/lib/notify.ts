@@ -142,7 +142,7 @@ export function announceIncident(id: number, hostIp: string | null, title: strin
   if (severity === "high" || severity === "critical") raiseAlarm({ incidentId: id, hostIp: host, title, test: false });
   else beep();
   if (notificationPermission() === "granted") {
-    const n = new Notification("ThreatLens", { body: `${text}\n${title}`, tag: `incident-${id}`, requireInteraction: severity !== "low" && severity !== "medium" });
+    const n = new Notification("Threatifier", { body: `${text}\n${title}`, tag: `incident-${id}`, requireInteraction: severity !== "low" && severity !== "medium" });
     n.onclick = () => {
       window.focus();
       onOpen();

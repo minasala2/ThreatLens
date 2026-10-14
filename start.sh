@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ThreatLens - one-command start for macOS / Linux.
+# Threatifier - one-command start for macOS / Linux.
 # First run: creates the Python virtual environment and installs packages.
 # Every run: starts backend (port 8000) and frontend (port 5173), opens the browser.
 # Press Ctrl+C in this terminal to stop both.
@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 echo
-echo " === ThreatLens ==="
+echo " === Threatifier ==="
 echo
 
 # ---- 1. Python 3.11+ ---------------------------------------------------------
@@ -67,11 +67,11 @@ else
 fi
 
 # ---- 5. Start ----------------------------------------------------------------
-echo "[5/5] Starting ThreatLens ..."
+echo "[5/5] Starting Threatifier ..."
 PIDS=()
 cleanup() {
   echo
-  echo "Stopping ThreatLens ..."
+  echo "Stopping Threatifier ..."
   for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
 }
 trap cleanup EXIT INT TERM
@@ -97,6 +97,6 @@ elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 |
 fi
 
 echo
-echo " ThreatLens is running at $URL   (API docs: http://localhost:8000/docs)"
+echo " Threatifier is running at $URL   (API docs: http://localhost:8000/docs)"
 echo " Press Ctrl+C to stop."
 wait

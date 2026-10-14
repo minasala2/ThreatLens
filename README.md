@@ -1,4 +1,4 @@
-# ThreatLens: AI Cyber Threat Detection Platform
+# Threatifier: AI Cyber Threat Detection Platform
 
 A web application for training and using machine-learning models that detect cyber threats:
 a **Phishing Scanner** (legitimate / phishing) and a **Network Analyzer**
@@ -27,7 +27,7 @@ The script checks your Python and Node versions, installs everything on the firs
 the backend and the frontend, and opens **http://localhost:5173** in your browser.
 
 - API documentation (Swagger): http://localhost:8000/docs
-- To stop on Windows: close the "ThreatLens backend" and "ThreatLens frontend" windows.
+- To stop on Windows: close the "Threatifier backend" and "Threatifier frontend" windows.
 - To stop on macOS/Linux: press Ctrl+C in the terminal.
 
 ## Project layout
@@ -55,7 +55,7 @@ npm run build      # type-check + production build
 
 ## Live mode, rules only (live-lite branch)
 
-Network Analyzer -> **Live (rules only)**. ThreatLens listens on one interface (scapy + Npcap)
+Network Analyzer -> **Live (rules only)**. Threatifier listens on one interface (scapy + Npcap)
 and every 60 s runs the port-scan rule (one source, SYNs to more than 50 ports in a minute).
 Alerts go through the normal alert and correlation code. **No AI model runs on live traffic:**
 the models need exact CICFlowMeter features a live extractor would not reproduce.
@@ -97,4 +97,4 @@ verdict becomes a normal alert, so a later port scan of your laptop links into a
 ## Ethics
 
 Live capture only on networks you own or are authorised to monitor. Attack traffic is only
-generated inside an isolated VM lab. ThreatLens detects and alerts; it never blocks or attacks.
+generated inside an isolated VM lab. Threatifier detects and alerts; it never blocks or attacks.

@@ -43,7 +43,7 @@ from app.services.cleaning.network import fix_label_text, map_labels, normalise_
 from app.services.cleaning.recipes import CIC_IDS2017_RECIPE
 from app.services.cleaning.timestamps import parse_timestamps
 
-logger = logging.getLogger("threatlens.network")
+logger = logging.getLogger("threatifier.network")
 
 if TYPE_CHECKING:  # type-only: importing app.jobs here would be circular (app.jobs registers this module)
     from app.jobs.runner import JobContext

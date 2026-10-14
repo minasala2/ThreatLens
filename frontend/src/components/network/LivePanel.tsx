@@ -95,7 +95,7 @@ export function LivePanel() {
           SYNs to more than 50 different ports in one minute.
         </p>
         <p className="flex items-start gap-2 font-medium text-amber-800 dark:text-amber-300">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> ThreatLens only listens and never sends packets. Only
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Threatifier only listens and never sends packets. Only
           scan your own machine.
         </p>
       </div>

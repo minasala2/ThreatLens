@@ -60,7 +60,7 @@ export function ComparePage() {
     .map((r) => ({ metric: r.label.replace("F1 ", ""), ...Object.fromEntries(runs.map((run, i) => [runName(run), r.values[i]])) }));
 
   const exportCsv = () =>
-    downloadCsv(`threatlens-compare-${ids.join("-")}.csv`, [["metric", ...runs.map(runName)], ...rows.map((r) => [r.label, ...r.values])]);
+    downloadCsv(`threatifier-compare-${ids.join("-")}.csv`, [["metric", ...runs.map(runName)], ...rows.map((r) => [r.label, ...r.values])]);
 
   return (
     <>

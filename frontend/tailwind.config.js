@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 
-// ThreatLens brand theme (brand-ui branch). The app is DARK ONLY now (index.html sets class="dark").
+// Threatifier brand theme (brand-ui branch). The app is DARK ONLY now (index.html sets class="dark").
 //
 // Instead of editing every page, the Tailwind colour families the pages already use are remapped
 // to the brand here, so layouts and logic stay untouched:

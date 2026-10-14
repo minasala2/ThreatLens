@@ -1,16 +1,16 @@
 @echo off
 REM ============================================================================
-REM  ThreatLens - one-click start for Windows.
+REM  Threatifier - one-click start for Windows.
 REM  First run: creates the Python 3.11 virtual environment and installs packages.
 REM  Every run: starts the backend (port 8000) and frontend (port 5173) in two
 REM  windows and opens the app in your browser. Close those windows to stop.
 REM ============================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
-title ThreatLens launcher
+title Threatifier launcher
 
 echo.
-echo  === ThreatLens ===
+echo  === Threatifier ===
 echo.
 
 REM ---- 1. Python 3.11 --------------------------------------------------------
@@ -82,16 +82,16 @@ if not exist "frontend\node_modules" (
 )
 
 REM ---- 5. Start both servers ---------------------------------------------------
-echo [5/5] Starting ThreatLens ...
+echo [5/5] Starting Threatifier ...
 curl -sf -o nul http://localhost:8000/api/health
 if errorlevel 1 (
-  start "ThreatLens backend - close to stop" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --reload --reload-dir app --port 8000"
+  start "Threatifier backend - close to stop" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --reload --reload-dir app --port 8000"
 ) else (
   echo   Backend is already running.
 )
 curl -sf -o nul http://localhost:5173
 if errorlevel 1 (
-  start "ThreatLens frontend - close to stop" /D "%~dp0frontend" cmd /k "npm run dev"
+  start "Threatifier frontend - close to stop" /D "%~dp0frontend" cmd /k "npm run dev"
 ) else (
   echo   Frontend is already running.
 )
@@ -103,9 +103,9 @@ call :wait_for http://localhost:5173
 
 start "" http://localhost:5173
 echo.
-echo  ThreatLens is running at http://localhost:5173
+echo  Threatifier is running at http://localhost:5173
 echo  API docs: http://localhost:8000/docs
-echo  To stop: close the "ThreatLens backend" and "ThreatLens frontend" windows.
+echo  To stop: close the "Threatifier backend" and "Threatifier frontend" windows.
 echo.
 exit /b 0
 

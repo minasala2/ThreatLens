@@ -49,6 +49,6 @@ export const NAV_ITEMS: NavItem[] = [
 /** Not built yet: hidden from the sidebar and the router until they exist. */
 export const HIDDEN_NAV_ITEMS: NavItem[] = [
   { path: "/reports", label: "Reports", icon: FileText, phase: 10, description: "One-click experiment reports and benchmarks." },
-  { path: "/help", label: "Help", icon: BookOpen, phase: 12, description: "How to use ThreatLens, step by step." },
+  { path: "/help", label: "Help", icon: BookOpen, phase: 12, description: "How to use Threatifier, step by step." },
 ];
 

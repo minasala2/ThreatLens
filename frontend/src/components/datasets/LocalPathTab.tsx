@@ -42,7 +42,7 @@ export function LocalPathTab({ onStarted }: { onStarted: (item: StartedItem) => 
       </label>
       <p className="text-xs text-slate-500 dark:text-slate-400">
         A folder becomes one dataset made of all its .csv/.parquet files (they must have the same columns). Your original
-        files are only read: never moved, changed or deleted. ThreatLens stores one compressed parquet version of the data.
+        files are only read: never moved, changed or deleted. Threatifier stores one compressed parquet version of the data.
         Tip: in Windows Explorer, Shift + right-click a file or folder and choose "Copy as path".
       </p>
       <button type="submit" className="btn-primary" disabled={register.isPending || !path.trim()}>

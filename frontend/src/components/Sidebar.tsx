@@ -8,8 +8,8 @@ export function Sidebar() {
     <aside className="circuit-bg flex w-16 shrink-0 flex-col border-r border-slate-800 bg-slate-900 md:w-60">
       <div className="flex h-14 items-center border-b border-slate-800 px-3 md:px-4">
         {/* Wide: the horizontal logo (light text for the dark panel). Narrow: the mark only. */}
-        <img src="/brand/logo-horizontal-light.svg" alt="THREAT LENS" className="hidden h-8 w-auto md:block" />
-        <img src="/brand/logo-mark.svg" alt="THREAT LENS" className="h-8 w-auto md:hidden" />
+        <img src="/brand/logo-horizontal-light.svg" alt="THREATIFIER" className="hidden h-8 w-auto md:block" />
+        <img src="/brand/logo-mark.svg" alt="THREATIFIER" className="h-8 w-auto md:hidden" />
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto p-2">
         <ul className="space-y-1">

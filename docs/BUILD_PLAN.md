@@ -1,6 +1,6 @@
-# ThreatLens Build Plan (Phases 0-12)
+# Threatifier Build Plan (Phases 0-12)
 
-This is the full specification for ThreatLens. The student triggers each phase with `Phase N`.
+This is the full specification for Threatifier. The student triggers each phase with `Phase N`.
 Claude reads **only** the section for the current phase plus any Appendix it references.
 
 - Phases are built in order. Each phase ends in a working, testable GUI.
@@ -39,14 +39,14 @@ database, the frontend and the background job system all work together.
 ### Backend
 - FastAPI app in `backend/app/main.py` with CORS allowing `http://localhost:5173`.
 - `config.py` using pydantic-settings; reads `backend/.env` (create `.env.example`).
-- `db.py`: SQLAlchemy engine for SQLite at `backend/data/threatlens.db`; create tables on startup.
+- `db.py`: SQLAlchemy engine for SQLite at `backend/data/threatifier.db`; create tables on startup.
 - `GET /api/health` returns `{status, version, db, time}`.
 - Job system (`app/jobs/`): `jobs` table (see Appendix A), a runner using a
   `ThreadPoolExecutor(max_workers=2)`, helpers `job.update(progress, message)` and `job.log(line)`.
   Jobs must survive a page refresh (state in DB). On startup, mark stale `running` jobs as `failed`.
 - `POST /api/jobs/demo` starts a 20-second demo job that reports progress every second.
 - `GET /api/jobs`, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel` (cooperative cancel flag).
-- Logging to `backend/data/logs/threatlens.log` (rotating).
+- Logging to `backend/data/logs/threatifier.log` (rotating).
 - `requirements.txt` with pinned major versions.
 
 ### Frontend (GUI)
@@ -440,7 +440,7 @@ How the ensemble combines models; SHAP intuition; why ML and blocklists compleme
   finished flows are predicted and streamed. Show packets/s, flows/s and CPU. If permissions
   are missing, show a friendly explanation instead of an error trace.
 - **Lab dataset builder:** label a PCAP by time windows from an attack log (start, end, attack
-  type) to create a new `network_flow` dataset with preset "ThreatLens lab". Because it uses the
+  type) to create a new `network_flow` dataset with preset "Threatifier lab". Because it uses the
   same extractor, models retrained on it work much better on PCAP/live traffic.
 
 ### Rule-based detectors (baseline and explanation)

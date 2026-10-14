@@ -39,7 +39,7 @@ def test_chunked_csv_upload_is_ingested(client, run_started, settings, monkeypat
     assert ds["preset"] == "cic-ids2017-generated"
     assert ds["provenance"]["original_filename"] == "Tuesday-WorkingHours.pcap_ISCX.csv"
 
-    # Deleting the dataset also deletes the uploaded copy (it belongs to ThreatLens).
+    # Deleting the dataset also deletes the uploaded copy (it belongs to Threatifier).
     assert upload_dir(started["upload_id"]).exists()
     assert client.delete(f"/api/datasets/{ds['id']}").status_code == 204
     assert not upload_dir(started["upload_id"]).exists()

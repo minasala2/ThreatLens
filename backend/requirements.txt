@@ -1,4 +1,4 @@
-# ThreatLens backend dependencies.
+# Threatifier backend dependencies.
 # Major versions are pinned (>=X.Y,<X+1) so a future breaking release cannot sneak in.
 # ML libraries (pandas, scikit-learn, xgboost, ...) are added in the phases that need them.
 

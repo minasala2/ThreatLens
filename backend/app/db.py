@@ -1,6 +1,6 @@
 """Database connection (SQLAlchemy 2 + SQLite).
 
-SQLite is a single file (`backend/data/threatlens.db`), so there is no database server to
+SQLite is a single file (`backend/data/threatifier.db`), so there is no database server to
 install. Background job threads and API requests share it, so we enable WAL mode, which lets
 readers and one writer work at the same time without "database is locked" errors.
 """

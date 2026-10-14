@@ -35,7 +35,7 @@ from app.db import utcnow
 from app.models.incident import RULE_R1, TYPE_POSSIBLE_COMPROMISE, Incident, IncidentAlert
 from app.models.scan import Alert
 
-logger = logging.getLogger("threatlens.correlation")
+logger = logging.getLogger("threatifier.correlation")
 
 SCORE_CAP = 0.99  # Appendix G: the combined score never claims certainty
 CRITICAL_AT = 0.9

@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.services.archive import safe_extract_zip
 from app.services.secrets import get_key, redact
 
-USER_AGENT = "ThreatLens/0.1 (student research project; detection only)"
+USER_AGENT = "Threatifier/0.1 (student research project; detection only)"
 MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024  # no feed we use is anywhere near this
 
 

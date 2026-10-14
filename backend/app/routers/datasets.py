@@ -176,7 +176,7 @@ def update_dataset(dataset_id: int, changes: DatasetPatch, session: Session = De
 
 @router.delete("/{dataset_id}", status_code=204)
 def delete_dataset(dataset_id: int, session: Session = Depends(get_session)) -> None:
-    """Delete the dataset record and the files ThreatLens created. Registered originals stay."""
+    """Delete the dataset record and the files Threatifier created. Registered originals stay."""
     ds = _get_or_404(session, dataset_id)
     if ds.status in DS_BUSY_STATUSES:
         raise HTTPException(status_code=409, detail="A job is still working on this dataset. Cancel it first.")
@@ -228,7 +228,7 @@ def register_path(body: RegisterPathIn, session: Session = Depends(get_session))
     if not path.exists():
         raise HTTPException(status_code=400, detail=f"Path not found: {path}")
     if not os.access(path, os.R_OK):
-        raise HTTPException(status_code=400, detail=f"ThreatLens has no permission to read: {path}")
+        raise HTTPException(status_code=400, detail=f"Threatifier has no permission to read: {path}")
     if path.is_file() and path.suffix.lower() not in {".csv", ".parquet", ".zip", ".eml"}:
         raise HTTPException(status_code=400, detail="Choose a .csv, .parquet, .zip or .eml file, or a folder.")
     path = path.resolve()
@@ -240,7 +240,7 @@ def register_path(body: RegisterPathIn, session: Session = Depends(get_session))
             "origin": "local_path",
             "original_path": str(path),
             "is_folder": path.is_dir(),
-            "note": "Original left in place; ThreatLens only stores a parquet copy of the data.",
+            "note": "Original left in place; Threatifier only stores a parquet copy of the data.",
         },
         job_type="ingest_dataset",
         params={"path": str(path)},

@@ -1,4 +1,4 @@
-"""ThreatLens API entry point.
+"""Threatifier API entry point.
 
 Run from backend/:  python -m uvicorn app.main:app --reload --port 8000
 Interactive API docs: http://localhost:8000/docs
@@ -22,7 +22,7 @@ from app.jobs.training import mark_stale_runs
 from app.services.ingest import configure_arrow
 from app.routers import alerts, cleaning, dashboard, datasets, feature_sets, health, incidents, jobs, live, models, network, scan, settings as settings_router, training, uploads
 
-logger = logging.getLogger("threatlens")
+logger = logging.getLogger("threatifier")
 settings = get_settings()
 
 
@@ -36,15 +36,15 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     mark_stale_datasets()
     mark_stale_runs()
     runner.start()
-    logger.info("ThreatLens %s started. Data folder: %s", settings.version, settings.data_dir)
+    logger.info("Threatifier %s started. Data folder: %s", settings.version, settings.data_dir)
     yield
     live.watcher.stop()  # live-dns: release the adapters before exit
     live.capture.stop()
     runner.shutdown()
-    logger.info("ThreatLens stopped")
+    logger.info("Threatifier stopped")
 
 
-app = FastAPI(title="ThreatLens API", version=settings.version, lifespan=lifespan)
+app = FastAPI(title="Threatifier API", version=settings.version, lifespan=lifespan)
 app.state.settings = settings
 
 # CORS: the browser only lets the frontend (port 5173) call this API (port 8000) if we allow it.

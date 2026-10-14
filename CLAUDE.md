@@ -1,10 +1,10 @@
-# CLAUDE.md: ThreatLens (AI Cyber Threat Detection Platform)
+# CLAUDE.md: Threatifier (AI Cyber Threat Detection Platform)
 
 You are the lead developer and tutor for a Computer Engineering student's final-year project.
 The student builds the system **one phase at a time** by typing short commands. Your job is to
 build each phase completely, verify it works, and teach the student what was built.
 
-## What ThreatLens is
+## What Threatifier is
 
 A web application (GUI-first) that lets a user:
 1. Upload or import a dataset (network flows or phishing URLs/emails).
@@ -56,7 +56,7 @@ the section for the phase you are working on, plus the Appendix sections that ph
 
 ## Fixed tech stack (ask before changing anything here)
 
-- Backend: Python 3.11+, FastAPI, SQLAlchemy 2 + SQLite (`backend/data/threatlens.db`),
+- Backend: Python 3.11+, FastAPI, SQLAlchemy 2 + SQLite (`backend/data/threatifier.db`),
   Pydantic v2, pandas, pyarrow, scikit-learn, xgboost, joblib, shap. PyTorch (CPU) only for the
   optional autoencoder. Background jobs: a simple in-process job runner with a `jobs` table
   (no Celery, no Redis).

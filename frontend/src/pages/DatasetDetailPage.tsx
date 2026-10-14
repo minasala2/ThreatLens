@@ -113,7 +113,7 @@ function DeleteButton({ ds }: { ds: DatasetDetail }) {
       </button>
       {asking && (
         <Modal title={`Delete "${ds.name}"?`} onClose={() => setAsking(false)}>
-          <p className="text-sm">This removes the dataset record and the files ThreatLens created for it (parquet and uploaded copy).</p>
+          <p className="text-sm">This removes the dataset record and the files Threatifier created for it (parquet and uploaded copy).</p>
           {original && (
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               Your original at <code className="break-all">{original}</code> is <strong>not</strong> touched.
@@ -201,7 +201,7 @@ function OverviewTab({ ds, p }: { ds: DatasetDetail; p: DatasetProfile }) {
 
       {ds.detection.reasons && (
         <div>
-          <h3 className="mb-1 text-sm font-semibold">Why ThreatLens thinks this is {TYPE_LABELS[ds.detection.type ?? "unknown"]}</h3>
+          <h3 className="mb-1 text-sm font-semibold">Why Threatifier thinks this is {TYPE_LABELS[ds.detection.type ?? "unknown"]}</h3>
           <ul className="list-disc pl-5 text-sm text-slate-600 dark:text-slate-300">
             {ds.detection.reasons.map((r) => <li key={r}>{r}</li>)}
           </ul>
