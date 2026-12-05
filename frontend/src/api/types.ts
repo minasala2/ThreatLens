@@ -1047,6 +1047,44 @@ export interface LiveStatus {
   dns: LiveDnsStatus;
 }
 
+/** Simple (everyday pages) or Expert (every page). Stored by the backend. */
+export type UiMode = "simple" | "expert";
+
+/** The adapter protection listens on, the automatic choice, and the adapters to pick from. */
+export interface ProtectionAdapter {
+  saved: string | null;
+  automatic: string | null;
+  options: { id: string; name: string; ips: string[]; loopback: boolean }[];
+}
+
+/** One-click protection (Home screen). `live` is the underlying capture status. */
+export interface ProtectionStatus {
+  protecting: boolean;
+  adapter_name: string | null;
+  adapter_ip: string | null;
+  dns_error: string | null;
+  open_incidents: number;
+  live: LiveStatus;
+}
+
+/** A blocked website or email address (Blocked page). */
+export interface BlockedItem {
+  id: number;
+  kind: "site" | "email";
+  value: string;
+  reason: string;
+  added_from: string;
+  enforced: boolean; // site written into the hosts file
+  attempts: number;
+  last_attempt_at: string | null;
+  created_at: string;
+}
+
+export interface BlocklistStatus {
+  hosts_file: string;
+  listener: { enabled: boolean; ports_open: number[]; errors: Record<string, string>; attempts_seen: number };
+}
+
 export interface LiveDnsFlag {
   hostname: string;
   score: number;

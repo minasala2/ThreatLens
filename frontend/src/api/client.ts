@@ -1,55 +1,7 @@
 // The one place that talks to the backend. Every page uses these typed functions,
 // so URLs, headers and error handling are written only once.
 
-import type {
-  AlertDetail,
-  AlertFilters,
-  AlertPage,
-  AlertStatus,
-  ApiKey,
-  DashboardSummary,
-  IncidentDetail,
-  IncidentPage,
-  IncidentStatus,
-  RebuildResult,
-  DataSource,
-  DatasetDetail,
-  DatasetPatch,
-  DatasetProfile,
-  DatasetSummary,
-  Experiment,
-  ExperimentIn,
-  ExperimentStarted,
-  ExperimentSummary,
-  FeatureSet,
-  FeatureSetStarted,
-  FeatureSetSummary,
-  FeatureSource,
-  FlowPage,
-  Health,
-  EligibleRun,
-  Job,
-  JobSummary,
-  ModelDetail,
-  ModelRecord,
-  NetworkAnalysis,
-  NetworkAnalysisSummary,
-  AnalysisSource,
-  Preset,
-  Preview,
-  Recipe,
-  Run,
-  ScanResult,
-  ScanUrlInput,
-  ScenarioReport,
-  Started,
-  ThresholdCurve,
-  ThresholdPoint,
-  TrainingOptions,
-  UploadInit,
-  LiveInterfaces,
-  LiveStatus,
-} from "./types";
+import type { AlertDetail, AlertFilters, AlertPage, AlertStatus, AnalysisSource, ApiKey, BlockedItem, BlocklistStatus, DashboardSummary, DatasetDetail, DatasetPatch, DatasetProfile, DatasetSummary, DataSource, EligibleRun, Experiment, ExperimentIn, ExperimentStarted, ExperimentSummary, FeatureSet, FeatureSetStarted, FeatureSetSummary, FeatureSource, FlowPage, Health, IncidentDetail, IncidentPage, IncidentStatus, Job, JobSummary, LiveInterfaces, LiveStatus, ModelDetail, ModelRecord, NetworkAnalysis, NetworkAnalysisSummary, Preset, Preview, ProtectionAdapter, ProtectionStatus, RebuildResult, Recipe, Run, ScanResult, ScanUrlInput, ScenarioReport, Started, ThresholdCurve, ThresholdPoint, TrainingOptions, UiMode, UploadInit } from "./types";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api";
 
@@ -193,6 +145,22 @@ export const api = {
     request<LiveStatus>("/live/start", { method: "POST", body: JSON.stringify({ iface, home_net, watch_dns, dns_iface }) }, 60_000), // DNS watch loads the 50k Tranco table
   liveStop: () => request<LiveStatus>("/live/stop", { method: "POST" }, 20_000),
   liveCheck: () => post<LiveStatus>("/live/check"),
+  // ----- Blocklist (blocked websites and email addresses) -----
+  blocklist: () => request<{ items: BlockedItem[]; status: BlocklistStatus }>("/blocklist"),
+  addBlocked: (kind: "site" | "email", value: string, reason = "", added_from = "manual") =>
+    post<{ item: BlockedItem; warning: string | null }>("/blocklist", { kind, value, reason, added_from }),
+  removeBlocked: (id: number) => request<{ removed: number; warning: string | null }>(`/blocklist/${id}`, { method: "DELETE" }),
+  checkBlockedText: (text: string) => post<{ blocked_addresses: string[]; alert_ids: number[] }>("/blocklist/check-text", { text }),
+  // ----- Simple mode: one-click protection, mode and adapter choice -----
+  getUiMode: () => request<{ mode: UiMode }>("/settings/ui-mode"),
+  setUiMode: (mode: UiMode) => request<{ mode: UiMode }>("/settings/ui-mode", { method: "PUT", body: JSON.stringify({ mode }) }),
+  protectionAdapter: () => request<ProtectionAdapter>("/settings/protection-adapter"),
+  setProtectionAdapter: (iface: string) =>
+    request<ProtectionAdapter>("/settings/protection-adapter", { method: "PUT", body: JSON.stringify({ iface }) }),
+  resetProtectionAdapter: () => request<ProtectionAdapter>("/settings/protection-adapter", { method: "DELETE" }),
+  protectionStatus: () => request<ProtectionStatus>("/protection/status"),
+  protectionStart: () => request<ProtectionStatus>("/protection/start", { method: "POST" }, 60_000),
+  protectionStop: () => request<ProtectionStatus>("/protection/stop", { method: "POST" }, 20_000),
 
   // ----- Model Registry -----
   listModels: () => request<ModelRecord[]>("/models"),

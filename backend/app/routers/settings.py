@@ -5,11 +5,19 @@ Keys are write-only: the API says *whether* a key is set, never what it is.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.routers import live
 from app.schemas.common import UtcDatetime
+from app.services import live_capture, protection
 from app.services.secrets import KNOWN_KEYS, delete_key, key_status, set_key
+
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -58,3 +66,57 @@ def remove_key(name: str) -> ApiKeyOut:
     _check(name)
     delete_key(name)
     return _out(name)
+
+
+# ----- Simple / Expert mode (docs/UI_SIMPLIFY_SPEC.md) --------------------------------------------
+class UiModeIn(BaseModel):
+    mode: str
+
+
+@router.get("/ui-mode")
+def get_ui_mode(session: Session = Depends(get_session)) -> dict[str, str]:
+    return {"mode": protection.get_ui_mode(session)}
+
+
+@router.put("/ui-mode")
+def put_ui_mode(body: UiModeIn, session: Session = Depends(get_session)) -> dict[str, str]:
+    try:
+        return {"mode": protection.set_ui_mode(session, body.mode)}
+    except ValueError:
+        raise HTTPException(400, "Mode must be 'simple' or 'expert'.") from None
+
+
+# ----- network adapter for protection (Settings, Simple section) ----------------------------------
+class AdapterIn(BaseModel):
+    iface: str = Field(min_length=1, max_length=300)
+
+
+def _adapter_view(session: Session) -> dict[str, Any]:
+    items = live._interfaces()
+    usable = [i for i in items if not i["loopback"] and i["ips"]]
+    auto = protection.auto_pick(items, live_capture.default_route_ip())
+    return {
+        "saved": protection.saved_adapter(session),
+        "automatic": auto["id"] if auto else None,
+        "options": [{"id": i["id"], "name": i["description"] or i["name"], "ips": i["ips"], "loopback": i["loopback"]} for i in usable],
+    }
+
+
+@router.get("/protection-adapter")
+def get_protection_adapter(session: Session = Depends(get_session)) -> dict[str, Any]:
+    return _adapter_view(session)
+
+
+@router.put("/protection-adapter")
+def put_protection_adapter(body: AdapterIn, session: Session = Depends(get_session)) -> dict[str, Any]:
+    items = live._interfaces()
+    if body.iface not in {i["id"] for i in items}:
+        raise HTTPException(400, "That adapter was not found. Refresh the page and try again.")
+    protection.save_adapter(session, body.iface)
+    return _adapter_view(session)
+
+
+@router.delete("/protection-adapter")
+def reset_protection_adapter(session: Session = Depends(get_session)) -> dict[str, Any]:
+    protection.save_adapter(session, None)
+    return _adapter_view(session)

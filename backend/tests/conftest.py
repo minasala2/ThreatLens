@@ -10,6 +10,9 @@ import pytest
 
 # Must happen BEFORE the app is imported, because settings are read at import time.
 os.environ["THREATIFIER_DATA_DIR"] = tempfile.mkdtemp(prefix="threatifier-test-")
+# Tests must NEVER write the real Windows hosts file or open ports 80/443 (blocklist feature).
+os.environ["THREATIFIER_HOSTS_FILE"] = os.path.join(os.environ["THREATIFIER_DATA_DIR"], "hosts-test")
+os.environ["THREATIFIER_BLOCK_LISTENER"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

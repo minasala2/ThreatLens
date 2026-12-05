@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { ApiKey } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
+import { AdapterSection } from "../components/settings/AdapterSection";
 import { formatDateTime } from "../lib/format";
 import { toast } from "../lib/toast";
 
@@ -25,6 +26,7 @@ export function SettingsPage() {
         {keys.isError && <p className="text-sm text-red-600">Could not load keys: {keys.error.message}</p>}
         {keys.data?.map((k) => <KeyRow key={k.name} item={k} />)}
       </section>
+      <AdapterSection />
     </>
   );
 }

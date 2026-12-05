@@ -255,3 +255,41 @@ Phase 4, seed 42, test split, Appendix D defaults, class weights. Registered cop
 Phase 7 Network Analyzer, model #20 on the full v1-clean test split (658,513 flows, 4.7 s incl. rules): macro-F1 0.860674, reproducing the run. Rules vs ML on the demo scenario: rule port_scan 28 minutes / 9,940 flows on 192.168.10.8, ML PortScan 1 flow.
 
 Total network experiment (3 runs, 300k cap): 140 s. URL experiment (6 runs): 26 s. Re-running with the same seed reproduced every macro-F1 to 6 decimals (experiments #2/#3 vs #5; #2 vs #1 from the day before).
+
+## Phase 14: Simple mode UI (branch simple-mode, 2026-12-03)
+
+Status: **built, not yet verified on the laptop** (pytest and `npm run build` still to run there). Spec: docs/UI_SIMPLIFY_SPEC.md.
+- Mode: `ui_mode` (simple | expert) saved in app_settings via `GET/PUT /api/settings/ui-mode`. Simple sidebar: Home, Check, Incidents, Settings.
+- Home: protection panel with one Start/Stop button. `POST /api/protection/start` chooses the adapter (saved, else VirtualBox Host-Only, else the default-route adapter, never loopback), sets HOME_NET to that adapter's /24 plus the laptop's /32 IPs, then starts the existing capture. The website (DNS) watch is optional: if it fails, protection stays on and Home shows why.
+- Check page: one text box; each link is scanned with the URL model. Pasted email text is not analysed yet (the page says so).
+- Incidents: unchanged list; Dashboard simplified (status, numbers, incidents). Live radar and alerts-by-type chart moved out of Home.
+- Settings: "Network adapter for protection" (save, reset to automatic). `GET/PUT/DELETE /api/settings/protection-adapter`.
+- Live panel fix: while capture runs, the form shows the running adapter and HOME_NET instead of resetting to loopback.
+- Tests: backend/tests/test_protection.py (adapter choice, HOME_NET derivation, UI mode and adapter saved values).
+
+Decisions: the adapter choice is saved on Start, as the spec says, so the automatic choice is only used again after "Reset to automatic". Incidents Mark false alarm and Resolve are unchanged.
+
+Known issues: Check does not analyse email; the Home page shows incidents from the existing feed (no separate "latest 5" limit); the Live panel fix was not tested in the browser yet.
+
+
+## Blocklist (branch simple-mode, 2026-12-05)
+
+Status: **built, not yet verified on the laptop** (run pytest and npm run build; then the GUI test below).
+Supervisor decision 2026-12-05: real blocking + a Blocked view (CLAUDE.md safety rule updated).
+- Table `blocked_items` (site | email). API: GET/POST /api/blocklist, DELETE /api/blocklist/{id},
+  POST /api/blocklist/check-text.
+- Websites: written to the OS hosts file between Threatifier markers (127.0.0.1 site, www.site); the rest of
+  the file is never touched; ipconfig /flushdns after each change. Needs admin (start-live-admin.bat); without it
+  the site is "Listed, not enforced" and the page says how to fix it.
+- Attempt catcher: listener on 127.0.0.1:80/443 reads the Host header / TLS server name, raises a
+  phishing-side alert `blocked_site` (dedup 10 min), shows a "Blocked by Threatifier" page on HTTP.
+  The DNS watch also alerts when a blocked name is looked up (covers the not-enforced case).
+- Emails: the Check page sends pasted text to check-text; a blocked address shows a red banner and raises
+  `blocked_email`. Limitation: the app cannot see outgoing mail, so it cannot stop SENDING to a blocked address.
+- Check page: "Block <site>" button on Suspicious/Phishing results. Blocked page in the Simple sidebar.
+- Tests: tests/test_blocklist.py (temporary hosts file via conftest; never the real one; listener off in tests).
+Known limitations: no wildcard subdomains in hosts files (site and www.site only); HTTPS shows a browser
+connection error, not our page; browsers using their own secure DNS may skip the hosts file.
+GUI test: start-live-admin.bat; Blocked: block example-blocked-test.com; open http://example-blocked-test.com
+-> "Blocked by Threatifier" page; Blocked shows Attempts 1; Home/Alerts show "Attempt to reach blocked website";
+Unblock -> the site's hosts lines disappear.

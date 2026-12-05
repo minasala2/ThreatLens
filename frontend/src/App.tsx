@@ -4,6 +4,8 @@ import { Layout } from "./components/Layout";
 import { NAV_ITEMS } from "./lib/nav";
 import { AlertsPage } from "./pages/AlertsPage";
 import { CleaningPage } from "./pages/CleaningPage";
+import { BlockedPage } from "./pages/BlockedPage";
+import { CheckPage } from "./pages/CheckPage";
 import { ComparePage } from "./pages/ComparePage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -33,6 +35,8 @@ const BUILT_PAGES: Record<string, () => JSX.Element> = {
   "/phishing": PhishingPage,
   "/network": NetworkAnalyzerPage, // Phase 7: Mode A (flow files) only
   "/dashboard": DashboardPage, // Phase 8
+  "/blocked": BlockedPage, // blocked websites and email addresses
+  "/check": CheckPage, // Simple mode: check a link or pasted text
   "/alerts": AlertsPage, // Phase 8
   "/incidents": IncidentsPage, // Phase 8
   "/settings": SettingsPage, // Phase 1 builds only the API keys part (Phase 9 adds the rest)

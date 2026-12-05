@@ -47,6 +47,17 @@ export function LivePanel() {
     setDnsIface((cur) => cur || info.data.default_dns_iface || "");
   }, [info.data]);
 
+  // While capture runs, show the RUNNING adapter and HOME_NET, not the defaults. The form used to
+  // reset to the loopback adapter after navigating away (sat-polish bug, fixed in simple-mode).
+  const runningKey = status.data?.running ? `${status.data.iface}|${status.data.home_net.join(",")}` : "";
+  useEffect(() => {
+    const s = status.data;
+    if (!s?.running) return;
+    if (s.iface) setIface(s.iface);
+    if (s.home_net.length) setHomeText(s.home_net.join(", "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runningKey covers the status fields
+  }, [runningKey]);
+
   const setStatus = (s: LiveStatus) => client.setQueryData(["live-status"], s);
   const onError = (e: Error) => toast.error(e.message);
   const start = useMutation({ mutationFn: () => api.liveStart(iface, splitNets(homeText), watchDns, dnsIface || null), onSuccess: setStatus, onError });

@@ -42,7 +42,7 @@ def test_https_www_and_http_give_the_same_host() -> None:
 def test_normal_url() -> None:
     f = extract_host_features("https://www.example.com/")
     assert f["host_length"] == len("example.com")
-    assert f["num_dots"] == 1 and f["subdomain_count"] == 0
+    assert f["num_dots"] == 0 and f["subdomain_count"] == 0
     assert f["tld"] == "com" and f["has_ip_host"] == 0 and f["parse_error"] == 0
 
 

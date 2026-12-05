@@ -58,7 +58,7 @@ SENTENCES: dict[str, tuple[Fact, Hint]] = {
         lambda v, c: "long addresses can hide the real website name" if v >= 25 else None,
     ),
     "num_dots": (
-        lambda v, c: f"The address has {_plural(v, 'dot')} ({int(v) + 1} parts)",
+        lambda v, c: f"The name before the ending has {_plural(v, 'dot')} ({int(v) + 1} parts)",
         lambda v, c: "extra parts can bury the real website name, as in paypal.com.check-account.xyz" if v >= 2 else None,
     ),
     "num_hyphens": (

@@ -45,7 +45,7 @@ from typing import Any
 import pandas as pd
 
 from app.db import SessionLocal
-from app.services import intel, reputation, scanner
+from app.services import blocklist, intel, reputation, scanner
 from app.services.features.hosts import is_ip, normalise_host, split_host
 
 logger = logging.getLogger(__name__)
@@ -189,6 +189,14 @@ class DnsWatcher:
 
     def handle(self, name: str, src: str, when: datetime) -> None:
         """Triage one new name and act on it (the worker's job; tests call it directly)."""
+        blocked = blocklist.match_site(name)
+        if blocked:  # on the user's blocklist: always an alert, whatever the model says
+            with SessionLocal() as session:
+                blocklist.record_attempt(session, "site", blocked, via="website watch (DNS)",
+                                         host_ip=self.host_ip_for(src), when=when, detail=f"Name looked up: {name}.")
+            with self._lock:
+                self.counts["blocked"] = self.counts.get("blocked", 0) + 1
+            return
         t = triage(name)
         if t.action == "skip":
             with self._lock:

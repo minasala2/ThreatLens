@@ -20,7 +20,10 @@ from app.logging_config import setup_logging
 from app.jobs.datasets import mark_stale_datasets
 from app.jobs.training import mark_stale_runs
 from app.services.ingest import configure_arrow
-from app.routers import alerts, cleaning, dashboard, datasets, feature_sets, health, incidents, jobs, live, models, network, scan, settings as settings_router, training, uploads
+from app.db import SessionLocal
+from app.services import blocklist
+from app.services.block_listener import listener as block_listener
+from app.routers import alerts, blocklist as blocklist_router, cleaning, dashboard, datasets, feature_sets, health, incidents, jobs, live, models, network, protection, scan, settings as settings_router, training, uploads
 
 logger = logging.getLogger("threatifier")
 settings = get_settings()
@@ -36,8 +39,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     mark_stale_datasets()
     mark_stale_runs()
     runner.start()
+    with SessionLocal() as session:  # blocklist: re-apply the hosts file, then watch for attempts
+        warning = blocklist.sync_hosts(session)
+        if warning:
+            logger.warning("Blocklist not enforced: %s", warning)
+    block_listener.start()
     logger.info("Threatifier %s started. Data folder: %s", settings.version, settings.data_dir)
     yield
+    block_listener.stop()
     live.watcher.stop()  # live-dns: release the adapters before exit
     live.capture.stop()
     runner.shutdown()
@@ -92,3 +101,5 @@ app.include_router(incidents.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(uploads.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")
+app.include_router(protection.router, prefix="/api")
+app.include_router(blocklist_router.router, prefix="/api")

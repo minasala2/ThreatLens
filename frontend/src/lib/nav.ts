@@ -4,6 +4,7 @@
 
 import {
   AlertTriangle,
+  Ban,
   BookOpen,
   Boxes,
   Brain,
@@ -13,6 +14,7 @@ import {
   LayoutDashboard,
   Network,
   Server,
+  Search,
   Settings,
   ShieldAlert,
   SlidersHorizontal,
@@ -33,6 +35,7 @@ export const CURRENT_PHASE = 8;
 
 export const NAV_ITEMS: NavItem[] = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 8, description: "Live overview of alerts, incidents and detections." },
+  { path: "/check", label: "Check", icon: Search, phase: 6, description: "Check a web address or pasted text for phishing." },
   { path: "/datasets", label: "Datasets", icon: Database, phase: 1, description: "Upload or import datasets, preview rows and see class distribution." },
   { path: "/cleaning", label: "Cleaning", icon: Sparkles, phase: 2, description: "Build a cleaning recipe and produce a clean, split dataset version." },
   { path: "/features", label: "Features", icon: SlidersHorizontal, phase: 3, description: "Feature sets for network, URL and email tasks, with explorer charts." },
@@ -41,6 +44,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: "/phishing", label: "Phishing Scanner", icon: Fish, phase: 6, description: "Scan a URL and see the verdict, the reasons and the OpenPhish result." },
   { path: "/network", label: "Network Analyzer", icon: Network, phase: 7, description: "Analyse flow files for DoS/DDoS, brute force and port scans (model + rules)." },
   { path: "/alerts", label: "Alerts", icon: AlertTriangle, phase: 8, description: "Triage alerts raised by the detectors." },
+  { path: "/blocked", label: "Blocked", icon: Ban, phase: 14, description: "Blocked websites and email addresses, and attempts to reach them." },
   { path: "/incidents", label: "Incidents", icon: ShieldAlert, phase: 8, description: "Correlated groups of alerts about the same host." },
   { path: "/settings", label: "Settings", icon: Settings, phase: 9, description: "Users, API keys and application settings." },
   { path: "/system", label: "System", icon: Server, phase: 0, description: "Backend health and background jobs." },

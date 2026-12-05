@@ -17,7 +17,7 @@ from typing import Any
 
 from app.services.features.hosts import is_ip, normalise_host, split_host
 
-EXTRACTOR_VERSION = "host-v1"  # bump when a definition changes, so old feature sets are recognisable
+EXTRACTOR_VERSION = "host-v2"  # bump when a definition changes, so old feature sets are recognisable
 
 # Words that credential-theft pages put in their host name. Counted as "how many different
 # words appear", so 'secure-login-verify.com' scores 3.
@@ -48,7 +48,7 @@ FORBIDDEN_URL_INPUTS = {
 # Plain-language descriptions shown in the GUI (and usable in the defence).
 FEATURE_DESCRIPTIONS = {
     "host_length": "Number of characters in the host name (after removing 'www.'). Long hosts can hide the real domain.",
-    "num_dots": "Dots in the host. More dots = more levels, e.g. paypal.com.secure-check.ru.",
+    "num_dots": "Dots in the name before the ending (e.g. .com, .edu.iq). More dots = more levels, e.g. paypal.com.secure-check.ru.",
     "num_hyphens": "Hyphens in the host. Phishers glue words together: secure-paypal-login.com.",
     "num_digits": "Digits in the host. Random or look-alike names often contain numbers (paypa1).",
     "digit_ratio": "Digits divided by host length, so long and short hosts can be compared.",
@@ -90,12 +90,16 @@ def extract_host_features(url: object) -> dict[str, Any]:
     if host is None:
         return _empty(parse_error=1)
     ip_host = is_ip(host)
-    subdomain, _domain, suffix = split_host(host)
+    subdomain, domain, suffix = split_host(host)
     digits = sum(ch.isdigit() for ch in host)
     labels = host.split(".")
+    # Count dots only in the part before the public suffix. 'univsul.edu.iq' has 0 here,
+    # not 2, because '.edu.iq' is the suffix. For an IP, split_host puts the whole IP in
+    # 'domain', so its dots still count as before.
+    registered_part = ".".join(part for part in (subdomain, domain) if part)
     return {
         "host_length": len(host),
-        "num_dots": host.count("."),
+        "num_dots": registered_part.count("."),
         "num_hyphens": host.count("-"),
         "num_digits": digits,
         "digit_ratio": round(digits / len(host), 6),

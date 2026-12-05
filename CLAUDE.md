@@ -97,7 +97,10 @@ threatlens/
   local DB, never in code, logs, git, or the frontend bundle.
 - **Ethics and safety.** Live capture only on networks the student owns or is authorised to
   monitor. Attack traffic is generated only inside an isolated VM lab. Never write code that
-  attacks third-party systems. The app detects and alerts; it does not block or counter-attack.
+  attacks third-party systems. The app detects and alerts, and never counter-attacks. Blocking
+  (supervisor decision 2026-12-05): only websites and email addresses a PERSON put on the
+  blocklist, only on this computer (hosts file), always reversible with Unblock; the model never
+  blocks on its own.
 - **Git hygiene.** Never commit `backend/data/`, `.env`, `node_modules/`, model files or datasets.
 - **Teaching style.** Type hints, docstrings, short functions, and comments that explain *why*.
   Prefer simple, readable code over clever code. If something is uncertain, say so.
