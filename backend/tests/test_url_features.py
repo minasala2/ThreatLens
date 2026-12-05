@@ -176,3 +176,17 @@ def test_class_group_split_keeps_class_mix_and_groups_whole() -> None:
     share = frame.groupby("train")["c"].apply(lambda s: (s == "phishing").mean())
     assert abs(share[True] - share[False]) < 0.02  # a 300-row group must not tilt the mix
     assert (is_train == class_group_split(g, c, 0.7, seed=42)).all()
+
+
+def test_old_models_get_the_num_dots_they_were_trained_with() -> None:
+    """host-v1 counted every dot; host-v2 only the dots before the public suffix."""
+    assert extract_host_features("https://univsul.edu.iq/", "host-v1")["num_dots"] == 2
+    assert extract_host_features("https://univsul.edu.iq/", "host-v2")["num_dots"] == 0
+    assert extract_host_features("https://univsul.edu.iq/")["num_dots"] == 0  # default = current
+
+
+def test_unknown_extractor_is_refused() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        extract_host_features("example.com", "host-v9")

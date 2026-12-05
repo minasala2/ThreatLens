@@ -112,3 +112,41 @@ def test_api_add_list_check_and_remove(client, clean_blocklist) -> None:
     assert client.post("/api/blocklist", json={"kind": "site", "value": "localhost"}).status_code == 400
     assert client.delete(f"/api/blocklist/{item_id}").status_code == 200
     assert client.get("/api/blocklist").json()["items"] == []
+
+
+# ----- automatic blocking (decision A) -------------------------------------------------------
+def test_auto_block_only_on_strong_evidence() -> None:
+    assert blocklist.auto_block_reason("intel", 0.10, 0.94) is not None  # OpenPhish: always
+    assert blocklist.auto_block_reason("model", 0.95, 0.94) is not None  # near-certain model
+    assert blocklist.auto_block_reason("model", 0.80, 0.94) is None  # flagged, but not sure enough
+    assert blocklist.auto_block_reason("model", 0.99, None) is None  # no validation curve: never
+    assert blocklist.auto_block_reason("allowlist", 0.99, 0.94) is None  # trusted lists win
+    assert blocklist.auto_block_reason("org", 0.99, 0.94) is None
+
+
+def test_cutoff_is_the_99_percent_precision_point(tmp_path) -> None:
+    import json
+
+    points = [{"threshold": 0.5, "precision": 0.90, "recall": 0.8, "fpr": 0.05, "f1": 0.85},
+              {"threshold": 0.9, "precision": 0.991, "recall": 0.4, "fpr": 0.003, "f1": 0.57},
+              {"threshold": 0.97, "precision": 0.999, "recall": 0.3, "fpr": 0.001, "f1": 0.46}]
+    (tmp_path / "val_curve.json").write_text(json.dumps({"points": points}))
+    assert blocklist.auto_block_cutoff(990001, tmp_path) == 0.9
+    assert blocklist.auto_block_cutoff(990002, None) is None
+
+
+def test_auto_block_then_unblock_is_remembered(clean_blocklist) -> None:
+    from types import SimpleNamespace
+
+    from app.models.app_setting import AppSetting
+
+    clean_blocklist.execute(delete(AppSetting).where(AppSetting.key == blocklist.USER_ALLOWED_KEY))
+    clean_blocklist.commit()
+    blocklist._cutoffs[990003] = 0.94
+    scan = SimpleNamespace(final_basis="model", probability=0.97, hostname="login.auto-evil.com", alert_id=None)
+    item = blocklist.maybe_auto_block(clean_blocklist, scan, 990003, None)
+    assert item is not None and item.added_from == "auto" and item.value == "login.auto-evil.com"
+    blocklist.remove(clean_blocklist, item)  # the person overrules it
+    assert blocklist.maybe_auto_block(clean_blocklist, scan, 990003, None) is None  # not blocked again
+    weak = SimpleNamespace(final_basis="model", probability=0.60, hostname="maybe-evil.com", alert_id=None)
+    assert blocklist.maybe_auto_block(clean_blocklist, weak, 990003, None) is None

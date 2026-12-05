@@ -293,3 +293,16 @@ connection error, not our page; browsers using their own secure DNS may skip the
 GUI test: start-live-admin.bat; Blocked: block example-blocked-test.com; open http://example-blocked-test.com
 -> "Blocked by Threatifier" page; Blocked shows Attempts 1; Home/Alerts show "Attempt to reach blocked website";
 Unblock -> the site's hosts lines disappear.
+
+### Update 2026-12-05 (late): automatic blocking (A) + flagged popup (C)
+- Bug fixed: the active URL model (run #28) was trained with extractor host-v1, but since 2026-12-03 the
+  scanner fed it host-v2 num_dots (silently shifting its scores). Scanning now uses the extractor stored in
+  the model's metadata (missing = host-v1); unknown versions are refused. New models trained after the
+  feature-set rebuild use host-v2.
+- Auto-block (services/blocklist.py, called at the end of scanner.scan_url): OpenPhish-listed, or model
+  score >= the active model's 99%-precision point on validation (run #28: 0.939; validation: 46% of phishing
+  auto-blocked, ~2.9 of 1,000 legitimate hosts wrongly blocked before trusted lists). Trusted-list hosts
+  never; a site the person unblocked is remembered and never auto-blocked again.
+- Popup (FlaggedPopup, every page): new phishing alert -> Block / Not a threat / Later; auto-block ->
+  what and why + Unblock; blocked-item attempt -> notice. Blocked page shows an "Auto-blocked" tag.
+- Tests added to tests/test_blocklist.py and tests/test_url_features.py.

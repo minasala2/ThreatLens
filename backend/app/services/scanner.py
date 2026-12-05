@@ -22,6 +22,8 @@ Steps, each reusing the code training used (so the scanner cannot drift from tra
 
 from __future__ import annotations
 
+import logging
+
 import hashlib
 import time
 from datetime import datetime, timedelta
@@ -34,10 +36,12 @@ from sqlalchemy.orm import Session
 from app.ml import inference
 from app.models.model_record import SLOT_URL
 from app.models.scan import Alert, ScanResult
-from app.services import alerts, correlation, explain, intel, reputation
+from app.services import alerts, blocklist, correlation, explain, intel, reputation
 from app.services.alerts import SEVERITY_ORDER
 from app.services.features.hosts import is_ip, is_valid_host, normalise_host
 from app.services.features.url import extract_host_features
+
+logger = logging.getLogger(__name__)
 
 SAFE_BELOW = 0.40
 MAX_URL_LENGTH = 2048
@@ -155,7 +159,10 @@ def score_host(host: str) -> tuple[inference.LoadedModel, pd.DataFrame, float, f
     if model.tld_risk is None:
         raise RuntimeError(f"Model #{model.model_id} has no tld_risk table; register it again.")
     meta = model.metadata
-    X = inference.url_feature_frame([host], meta["feature_names"], model.tld_risk["inference"])
+    # The extractor the model was TRAINED with; models registered before host-v2 have no key and
+    # were all trained with host-v1. Without this, a feature change silently shifts old models' scores.
+    version = meta.get("extractor_version") or "host-v1"
+    X = inference.url_feature_frame([host], meta["feature_names"], model.tld_risk["inference"], version)
     scored = inference.predict_with(model, list(X.columns), X.to_numpy().tolist())["results"][0]
     if scored["score"] is None:
         raise ScanInputError(f"The model could not score this host: {scored['skipped']}")
@@ -209,6 +216,10 @@ def scan_url(session: Session, url: str, host_ip: str | None = None, event_time:
     # After the commit on purpose: the alert is saved even if correlation fails (Phase 8).
     if scan.alert_id is not None:
         correlation.safe_correlate(session, [scan.alert_id])
+    try:  # automatic blocking only on strong evidence (services/blocklist.py); never breaks a scan
+        blocklist.maybe_auto_block(session, scan, model.model_id, model.folder)
+    except Exception:  # noqa: BLE001
+        logger.exception("Automatic blocking failed for %s", scan.hostname)
     return scan
 
 

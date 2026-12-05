@@ -84,8 +84,18 @@ def _empty(parse_error: int) -> dict[str, Any]:
     return features
 
 
-def extract_host_features(url: object) -> dict[str, Any]:
-    """All lexical features of one URL (or bare host) plus its 'tld' (text, for the TLD risk)."""
+SUPPORTED_EXTRACTORS = ("host-v1", "host-v2")
+
+
+def extract_host_features(url: object, version: str = EXTRACTOR_VERSION) -> dict[str, Any]:
+    """All lexical features of one URL (or bare host) plus its 'tld' (text, for the TLD risk).
+
+    `version` must be the extractor the MODEL was trained with (stored in its metadata), so an
+    older model keeps getting the numbers it learned from. host-v1: num_dots counts every dot in
+    the host; host-v2: only the dots before the public suffix.
+    """
+    if version not in SUPPORTED_EXTRACTORS:
+        raise ValueError(f"Unknown URL feature extractor '{version}'. Known: {', '.join(SUPPORTED_EXTRACTORS)}.")
     host = normalise_host(url)
     if host is None:
         return _empty(parse_error=1)
@@ -99,7 +109,7 @@ def extract_host_features(url: object) -> dict[str, Any]:
     registered_part = ".".join(part for part in (subdomain, domain) if part)
     return {
         "host_length": len(host),
-        "num_dots": registered_part.count("."),
+        "num_dots": registered_part.count(".") if version == "host-v2" else host.count("."),
         "num_hyphens": host.count("-"),
         "num_digits": digits,
         "digit_ratio": round(digits / len(host), 6),

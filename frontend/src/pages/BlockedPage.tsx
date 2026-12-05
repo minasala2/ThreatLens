@@ -156,6 +156,9 @@ function Row({ item, onRemove, busy }: { item: BlockedItem; onRemove: () => void
     <tr>
       <td className="py-2 pr-3">
         <span className="font-mono text-slate-100">{item.value}</span>
+        {item.added_from === "auto" && (
+          <span className="ml-2 rounded bg-red-950 px-1.5 py-0.5 text-xs font-semibold text-red-200">Auto-blocked</span>
+        )}
         {item.reason && <span className="block text-xs text-slate-500">{item.reason}</span>}
       </td>
       <td className="py-2 pr-3">{item.kind === "site" ? "Website" : "Email"}</td>

@@ -13,6 +13,7 @@ An attempt to open a blocked site, or a pasted email that involves a blocked add
 from __future__ import annotations
 
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -27,6 +28,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.app_setting import AppSetting
 from app.models.blocklist import BlockedItem
 from app.models.scan import Alert
 from app.services import alerts, correlation
@@ -203,6 +205,8 @@ def sync_hosts(session: Session) -> str | None:
 # ----- adding and removing ---------------------------------------------------------------
 def add(session: Session, kind: str, value: str, reason: str = "", added_from: str = "manual") -> tuple[BlockedItem, str | None]:
     clean = normalize(kind, value)
+    if kind == "site" and added_from != "auto" and clean in user_allowed(session):
+        _forget_allowed(session, clean)  # the person now wants it blocked after all
     item = session.scalars(select(BlockedItem).where(BlockedItem.kind == kind, BlockedItem.value == clean)).first()
     if item is None:
         item = BlockedItem(kind=kind, value=clean, reason=reason.strip()[:500], added_from=added_from)
@@ -217,6 +221,8 @@ def add(session: Session, kind: str, value: str, reason: str = "", added_from: s
 
 def remove(session: Session, item: BlockedItem) -> str | None:
     kind = item.kind
+    if kind == "site" and item.added_from == "auto":
+        allow_site(session, item.value)  # the person overruled the automatic block: never redo it
     session.delete(item)
     session.commit()
     if kind == "site":
@@ -268,3 +274,88 @@ def record_attempt(session: Session, kind: str, value: str, via: str, host_ip: s
     session.commit()
     correlation.safe_correlate(session, [alert.id])
     return alert
+
+
+# ----- automatic blocking (decision A, 2026-12-05) -----------------------------------------
+# Blocked without a click ONLY when the evidence is strong:
+#   1. OpenPhish (a threat feed of confirmed phishing) lists the host, or
+#   2. the URL model is near-certain: score >= the cut-off where the ACTIVE model reached
+#      AUTO_PRECISION on its validation split (read from its val_curve.json).
+# Never auto-blocked: hosts on the organisation or well-known trusted lists, and any site a person
+# unblocked after an automatic block. Everything else stays alert-only (the popup offers a Block button).
+AUTO_PRECISION = 0.99
+USER_ALLOWED_KEY = "blocklist_user_allowed"
+_cutoffs: dict[int, float | None] = {}
+
+
+def auto_block_cutoff(model_id: int, folder: Path | None) -> float | None:
+    """Lowest validation threshold with precision >= AUTO_PRECISION, or None (no curve: model
+    scores never auto-block, only OpenPhish does)."""
+    if model_id in _cutoffs:
+        return _cutoffs[model_id]
+    cutoff = None
+    try:
+        curve = json.loads((folder / "val_curve.json").read_text(encoding="utf-8")) if folder else None
+        points = sorted(curve["points"], key=lambda p: p["threshold"]) if curve else []
+        good = [p for p in points if p["precision"] >= AUTO_PRECISION and p["recall"] > 0]
+        cutoff = float(good[0]["threshold"]) if good else None
+    except (OSError, ValueError, KeyError, TypeError):
+        cutoff = None
+    _cutoffs[model_id] = cutoff
+    return cutoff
+
+
+def user_allowed(session: Session) -> set[str]:
+    row = session.get(AppSetting, USER_ALLOWED_KEY)
+    return set(json.loads(row.value)) if row else set()
+
+
+def allow_site(session: Session, site: str) -> None:
+    allowed = user_allowed(session) | {site}
+    row = session.get(AppSetting, USER_ALLOWED_KEY)
+    if row is None:
+        session.add(AppSetting(key=USER_ALLOWED_KEY, value=json.dumps(sorted(allowed))))
+    else:
+        row.value = json.dumps(sorted(allowed))
+    session.commit()
+
+
+def auto_block_reason(final_basis: str | None, probability: float, cutoff: float | None) -> str | None:
+    """Why this scan should be blocked without a click, or None (pure, so it is easy to test)."""
+    if final_basis == "intel":
+        return "Blocked automatically: OpenPhish lists this site as confirmed phishing."
+    if final_basis == "model" and cutoff is not None and probability >= cutoff:
+        return (f"Blocked automatically: the model is near-certain ({probability:.0%} phishing score, "
+                f"cut-off {cutoff:.0%} = {AUTO_PRECISION:.0%} precision on validation).")
+    return None
+
+
+def maybe_auto_block(session: Session, scan: Any, model_id: int, folder: Path | None) -> BlockedItem | None:
+    """Called after every scan (Check page and website watch). Returns the new block, if any."""
+    reason = auto_block_reason(scan.final_basis, float(scan.probability), auto_block_cutoff(model_id, folder))
+    if reason is None:
+        return None
+    try:
+        site = normalize_site(scan.hostname)
+    except BlockError:
+        return None  # an IP or an odd name: the alert still stands
+    if site in user_allowed(session):
+        return None
+    if session.scalars(select(BlockedItem).where(BlockedItem.kind == "site", BlockedItem.value == site)).first():
+        return None
+    item, warning = add(session, "site", site, reason=reason, added_from="auto")
+    if scan.alert_id:
+        alert = session.get(Alert, scan.alert_id)
+        if alert is not None:
+            note = reason if warning is None else f"{reason} Not enforced yet: {warning}"
+            alert.explanation = [*alert.explanation, note]
+            alert.evidence = {**(alert.evidence or {}), "auto_blocked": site, "blocked_item_id": item.id}
+            session.commit()
+    return item
+
+
+def _forget_allowed(session: Session, site: str) -> None:
+    row = session.get(AppSetting, USER_ALLOWED_KEY)
+    if row is not None:
+        row.value = json.dumps(sorted(user_allowed(session) - {site}))
+        session.commit()

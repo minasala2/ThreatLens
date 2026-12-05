@@ -98,9 +98,10 @@ threatlens/
 - **Ethics and safety.** Live capture only on networks the student owns or is authorised to
   monitor. Attack traffic is generated only inside an isolated VM lab. Never write code that
   attacks third-party systems. The app detects and alerts, and never counter-attacks. Blocking
-  (supervisor decision 2026-12-05): only websites and email addresses a PERSON put on the
-  blocklist, only on this computer (hosts file), always reversible with Unblock; the model never
-  blocks on its own.
+  (supervisor decision 2026-12-05, updated same day): only on this computer (hosts file), always
+  reversible with Unblock. Automatic blocks ONLY for OpenPhish-listed hosts or a model score at the
+  active model's 99%-precision validation cut-off; never for trusted-list hosts or a site the person
+  unblocked. Everything else is alert + popup, and a person clicks Block.
 - **Git hygiene.** Never commit `backend/data/`, `.env`, `node_modules/`, model files or datasets.
 - **Teaching style.** Type hints, docstrings, short functions, and comments that explain *why*.
   Prefer simple, readable code over clever code. If something is uncertain, say so.
