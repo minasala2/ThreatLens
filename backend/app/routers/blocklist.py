@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,7 +32,9 @@ class CheckTextIn(BaseModel):
 def _out(item: BlockedItem) -> dict[str, Any]:
     return {"id": item.id, "kind": item.kind, "value": item.value, "reason": item.reason,
             "added_from": item.added_from, "enforced": item.enforced, "attempts": item.attempts,
-            "last_attempt_at": item.last_attempt_at, "created_at": item.created_at}
+            "last_attempt_at": item.last_attempt_at,
+            # stored as naive UTC (utcnow): say so, or the page shows it 3 hours early
+            "created_at": item.created_at.replace(tzinfo=timezone.utc) if item.created_at else None}
 
 
 def _status() -> dict[str, Any]:
