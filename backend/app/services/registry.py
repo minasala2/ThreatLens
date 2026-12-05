@@ -215,7 +215,9 @@ def _check_url_features(info: dict[str, Any], features: list[str], table: dict[s
         if not path:
             continue
         stored = pd.read_parquet(path, columns=["host", *features])
-        rebuilt = inference.url_feature_frame(stored["host"], features, table)
+        # Rebuild with the extractor the FEATURE SET used (old sets: host-v1), not today's default.
+        version = (info["fs_config"] or {}).get("extractor_version") or "host-v1"
+        rebuilt = inference.url_feature_frame(stored["host"], features, table, version)
         expected = stored[features].astype("float64").reset_index(drop=True)
         diff = ~np.isclose(rebuilt.to_numpy(), expected.to_numpy(), rtol=0, atol=1e-9)
         if diff.any():

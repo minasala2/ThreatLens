@@ -26,7 +26,7 @@ from app.models.experiment import Experiment, Run
 from app.models.model_record import ModelRecord
 from app.services import registry
 from app.services.features.tld_risk import apply_tld_risk, fit_tld_risk, out_of_fold_tld_risk
-from app.services.features.url import extract_host_features
+from app.services.features.url import EXTRACTOR_VERSION, extract_host_features
 from tests.test_training import NET_CLASSES, NET_FEATURES, FINISHED, _network_frame, _register, _train
 
 URL_FEATS = ["host_length", "num_dots", "num_digits", "digit_ratio", "subdomain_count", "tld_risk", "host_entropy"]
@@ -61,7 +61,7 @@ def url_fs(client) -> int:
     table = fit_tld_risk(train["tld"], y)
     train["tld_risk"] = out_of_fold_tld_risk(train["tld"], y, train["_domain"])
     test["tld_risk"] = apply_tld_risk(test["tld"], table)
-    config = {"classes": ["legitimate", "phishing"], "extractor_version": "host-v1",
+    config = {"classes": ["legitimate", "phishing"], "extractor_version": EXTRACTOR_VERSION,  # what _url_features used
               "tld_risk": {**table, "folds": 5}, "ablations": {"without_subdomain_count": URL_FEATS_NO_SUB}}
     return _register("phishing_url", get_settings().data_dir / "synthetic" / "reg-url", {"train": train, "test": test},
                      URL_FEATS, config)
@@ -141,7 +141,7 @@ def test_register_copies_the_bundle_and_records_everything_inference_needs(clien
         assert (folder / name).exists(), name
     meta = json.loads((folder / bundle.METADATA_FILE).read_text(encoding="utf-8"))
     assert meta["source_run_id"] == url_runs["without_subdomain_count"]
-    assert meta["feature_names"] == URL_FEATS_NO_SUB and meta["extractor_version"] == "host-v1"
+    assert meta["feature_names"] == URL_FEATS_NO_SUB and meta["extractor_version"] == EXTRACTOR_VERSION
     assert meta["feature_set_id"] == url_fs and meta["threshold"] == meta["threshold_phase4"]
     assert "macro_f1" in meta["metrics"]["validation"] and "macro_f1" in meta["metrics"]["test"]
     assert "fit rows only" in meta["tld_risk_note"] and "full-train" in meta["tld_risk_note"]

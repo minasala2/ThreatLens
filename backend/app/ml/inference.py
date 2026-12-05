@@ -34,7 +34,7 @@ from app.ml import bundle
 from app.models.model_record import ModelRecord
 from app.services.cleaning.network import non_finite_rows
 from app.services.features.tld_risk import apply_tld_risk
-from app.services.features.url import extract_host_features
+from app.services.features.url import EXTRACTOR_VERSION, extract_host_features
 
 MAX_ROWS = 10_000  # per API request; Phase 7 scores big flow files with predict_frame
 
@@ -116,13 +116,14 @@ def _number(value: Any, row: int, column: str) -> float:
 
 # ----- URL features ---------------------------------------------------------------------------
 def url_feature_frame(hosts: list[str] | pd.Series, feature_names: list[str], tld_model: dict[str, Any],
-                      extractor_version: str = "host-v1") -> pd.DataFrame:
+                      extractor_version: str | None = None) -> pd.DataFrame:
     """Hostname features exactly as Phase 3 built them, in the model's order.
 
     The same extractor (`extract_host_features`) and the same lookup (`apply_tld_risk`) as the
     feature-set job, with the table passed in, so the scanner cannot drift from training.
     """
-    frame = pd.DataFrame([extract_host_features(h, extractor_version) for h in hosts])
+    # None = today's extractor. Callers scoring with a saved model pass the model's own version.
+    frame = pd.DataFrame([extract_host_features(h, extractor_version or EXTRACTOR_VERSION) for h in hosts])
     frame["tld_risk"] = apply_tld_risk(frame["tld"], tld_model)
     return frame[feature_names].astype("float64").reset_index(drop=True)
 
@@ -134,7 +135,8 @@ def url_features(hosts: list[str]) -> tuple[list[str], list[list[float]]]:
     model = get_active(SLOT_URL)
     if model.tld_risk is None:
         raise RuntimeError(f"Model #{model.model_id} has no tld_risk table; register it again.")
-    frame = url_feature_frame(hosts, model.metadata["feature_names"], model.tld_risk["inference"])
+    frame = url_feature_frame(hosts, model.metadata["feature_names"], model.tld_risk["inference"],
+                              model.metadata.get("extractor_version") or "host-v1")
     return list(frame.columns), frame.to_numpy().tolist()
 
 
