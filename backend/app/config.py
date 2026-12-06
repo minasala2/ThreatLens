@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     corr_mode: str = "fading"
     corr_half_life_minutes: float = 60.0
     corr_min_weight: float = 0.1
+    # One laptop, several IPs (Wi-Fi, lab adapter, a new network): an old IP still counts as
+    # this laptop for this many days after it was last seen, then is forgotten (DHCP reuse).
+    corr_local_ip_days: float = 7.0
     # A rule-only alert not confirmed by ML is at most "medium" (Appendix G), so it also counts at
     # most this much in an incident's combined score. Without the cap the port-scan rule's 0.93
     # alone would push every incident to critical, whatever the phishing score.

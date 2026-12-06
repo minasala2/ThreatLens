@@ -7,7 +7,7 @@ way the scanner and the network analyzer do it. Times are the demo's: click 2017
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -447,3 +447,40 @@ def test_a_blocked_attempt_is_not_a_click(db) -> None:
     real = phishing(db, at=CLICK + timedelta(minutes=1))  # a real flagged click still links
     run(db, real)
     assert len(incidents(db)) == 1
+
+
+def test_old_ips_are_remembered_for_a_week_then_forgotten(db) -> None:
+    """Home Wi-Fi in the morning, another network at night: still one laptop, for 7 days."""
+    import json as _json
+    from app.models.app_setting import AppSetting
+
+    try:
+        correlation.save_local_ips(db, ["192.168.0.212", "192.168.56.1"])  # morning
+        correlation.save_local_ips(db, ["10.217.3.74", "192.168.56.1"])  # evening, new network
+        assert correlation.local_ips(db) == {"192.168.0.212", "10.217.3.74", "192.168.56.1"}
+        assert correlation.same_host(db, "192.168.0.212") == correlation.local_ips(db)
+
+        row = db.get(AppSetting, correlation.LOCAL_IPS_KEY)  # pretend the morning was 8 days ago
+        data = _json.loads(row.value)
+        data["192.168.0.212"] = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()
+        row.value = _json.dumps(data)
+        db.commit()
+        assert "192.168.0.212" not in correlation.local_ips(db)
+        assert correlation.same_host(db, "192.168.0.212") == {"192.168.0.212"}
+        correlation.save_local_ips(db, ["10.217.3.74"])  # saving again drops the expired one
+        assert "192.168.0.212" not in _json.loads(db.get(AppSetting, correlation.LOCAL_IPS_KEY).value)
+    finally:
+        db.execute(delete(AppSetting).where(AppSetting.key == correlation.LOCAL_IPS_KEY))
+        db.commit()
+
+
+def test_old_list_format_still_loads(db) -> None:
+    from app.models.app_setting import AppSetting
+
+    db.add(AppSetting(key=correlation.LOCAL_IPS_KEY, value='["172.20.10.12", "192.168.56.1"]'))
+    db.commit()
+    try:
+        assert correlation.local_ips(db) == {"172.20.10.12", "192.168.56.1"}
+    finally:
+        db.execute(delete(AppSetting).where(AppSetting.key == correlation.LOCAL_IPS_KEY))
+        db.commit()

@@ -331,3 +331,9 @@ Unblock -> the site's hosts lines disappear.
   incident (`is_phishing` excludes them); they still raise their own alert. Found when incident #4 linked a blocked visit
   of dropbox-share-files.com to a scan 53 minutes later. Finding: v0.dev (legitimate) was auto-blocked at 12:04 (score
   0.997, main reason: '.dev' ending is 99% phishing in PhiUSIIL); unblocked by the student and remembered.
+- Remembered laptop IPs (2026-12-06, student approved): `local_host_ips` now stores {ip: last seen} and keeps every IP
+  seen in the last `corr_local_ip_days` (7) days, instead of only the current ones. Found when the laptop moved from
+  192.168.0.212 (morning) to 10.217.3.74 (night): the morning click no longer linked to the morning scan (incident #5
+  vanished on re-run). 7 days, not forever, because DHCP can later give an old IP to another device (false same-host).
+  Old list format still loads. The morning IP was already overwritten before this fix, so #5 returns only if that IP is
+  seen again within 7 days.

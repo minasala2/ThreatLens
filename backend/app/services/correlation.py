@@ -104,20 +104,52 @@ def time_weight(phish: Alert, net: Alert) -> float:
 LOCAL_IPS_KEY = "local_host_ips"
 
 
-def local_ips(session: Session) -> set[str]:
+def _load_local_ips(session: Session) -> dict[str, str]:
+    """{ip: last time it was this laptop's (ISO, UTC)}. Older saves were a plain list."""
     from app.models.app_setting import AppSetting
 
     row = session.get(AppSetting, LOCAL_IPS_KEY)
+    if row is None:
+        return {}
     try:
-        return set(json.loads(row.value)) if row else set()
+        data = json.loads(row.value)
     except (ValueError, TypeError):
-        return set()
+        return {}
+    if isinstance(data, list):  # old format: no dates, treat as seen now
+        now = datetime.now(timezone.utc).isoformat()
+        return {ip: now for ip in data if ip}
+    return {ip: seen for ip, seen in data.items() if ip} if isinstance(data, dict) else {}
+
+
+def _is_recent(seen: str, now: datetime) -> bool:
+    try:
+        when = datetime.fromisoformat(seen)
+    except (ValueError, TypeError):
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return now - when <= timedelta(days=get_settings().corr_local_ip_days)
+
+
+def local_ips(session: Session) -> set[str]:
+    """Every IP this laptop has had in the last `corr_local_ip_days` days.
+
+    Why remember old ones: a laptop that clicks on home Wi-Fi and is scanned later on another
+    network is still ONE machine. Why forget them after a few days: DHCP may later give that
+    address to someone else's phone, which must not be treated as this laptop.
+    """
+    now = datetime.now(timezone.utc)
+    return {ip for ip, seen in _load_local_ips(session).items() if _is_recent(seen, now)}
 
 
 def save_local_ips(session: Session, ips: Iterable[str]) -> None:
+    """Add the laptop's current IPs (stamped now) to the remembered ones; drop expired ones."""
     from app.models.app_setting import AppSetting
 
-    value = json.dumps(sorted({ip for ip in ips if ip}))
+    now = datetime.now(timezone.utc)
+    known = {ip: seen for ip, seen in _load_local_ips(session).items() if _is_recent(seen, now)}
+    known.update({ip: now.isoformat() for ip in ips if ip})
+    value = json.dumps(dict(sorted(known.items())))
     row = session.get(AppSetting, LOCAL_IPS_KEY)
     if row is None:
         session.add(AppSetting(key=LOCAL_IPS_KEY, value=value))
