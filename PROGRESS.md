@@ -306,3 +306,13 @@ Unblock -> the site's hosts lines disappear.
 - Popup (FlaggedPopup, every page): new phishing alert -> Block / Not a threat / Later; auto-block ->
   what and why + Unblock; blocked-item attempt -> notice. Blocked page shows an "Auto-blocked" tag.
 - Tests added to tests/test_blocklist.py and tests/test_url_features.py.
+
+### 2026-12-06: URL model decision (num_dots)
+- Finding: extractor host-v2 (num_dots = dots before the public suffix) is an exact copy of subdomain_count, so
+  the "without subdomain_count" ablation stopped removing the PhiUSIIL subdomain bias. Runs #41 (all) and #42
+  (without subdomain_count) on feature set #3 (fs2, host-v2) were identical: test macro-F1 0.873, threshold 0.5432.
+- Decision: keep run #28 (feature set #2, host-v1) as the active URL model. Its numbers: test macro-F1 0.864,
+  honest score without web.app/firebaseapp.com 0.795, validation 0.792, OpenPhish recall 0.820.
+  Runs #41/#42 are NOT registered; their higher score is likely the subdomain bias returning.
+- Code: EXTRACTOR_VERSION back to host-v1 (default for new feature sets); host-v2 still readable. The
+  .edu.iq false positives stay handled by the organisation trusted list.

@@ -42,7 +42,7 @@ def test_https_www_and_http_give_the_same_host() -> None:
 def test_normal_url() -> None:
     f = extract_host_features("https://www.example.com/")
     assert f["host_length"] == len("example.com")
-    assert f["num_dots"] == 0 and f["subdomain_count"] == 0
+    assert f["num_dots"] == 1 and f["subdomain_count"] == 0
     assert f["tld"] == "com" and f["has_ip_host"] == 0 and f["parse_error"] == 0
 
 
@@ -182,7 +182,7 @@ def test_old_models_get_the_num_dots_they_were_trained_with() -> None:
     """host-v1 counted every dot; host-v2 only the dots before the public suffix."""
     assert extract_host_features("https://univsul.edu.iq/", "host-v1")["num_dots"] == 2
     assert extract_host_features("https://univsul.edu.iq/", "host-v2")["num_dots"] == 0
-    assert extract_host_features("https://univsul.edu.iq/")["num_dots"] == 0  # default = current
+    assert extract_host_features("https://univsul.edu.iq/")["num_dots"] == 2  # default = host-v1 again
 
 
 def test_unknown_extractor_is_refused() -> None:

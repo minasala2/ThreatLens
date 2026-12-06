@@ -17,7 +17,11 @@ from typing import Any
 
 from app.services.features.hosts import is_ip, normalise_host, split_host
 
-EXTRACTOR_VERSION = "host-v2"  # bump when a definition changes, so old feature sets are recognisable
+# host-v1 is the default again (2026-12-06). host-v2 counted only the dots before the public
+# suffix, which made num_dots an exact copy of subdomain_count and brought the PhiUSIIL subdomain
+# bias back into "without subdomain_count" models (runs #41/#42 were identical). host-v2 is still
+# understood, so feature sets and runs built with it can be read, but nothing new uses it.
+EXTRACTOR_VERSION = "host-v1"  # bump when a definition changes, so old feature sets are recognisable
 
 # Words that credential-theft pages put in their host name. Counted as "how many different
 # words appear", so 'secure-login-verify.com' scores 3.
@@ -48,7 +52,7 @@ FORBIDDEN_URL_INPUTS = {
 # Plain-language descriptions shown in the GUI (and usable in the defence).
 FEATURE_DESCRIPTIONS = {
     "host_length": "Number of characters in the host name (after removing 'www.'). Long hosts can hide the real domain.",
-    "num_dots": "Dots in the name before the ending (e.g. .com, .edu.iq). More dots = more levels, e.g. paypal.com.secure-check.ru.",
+    "num_dots": "Dots in the host. More dots = more levels, e.g. paypal.com.secure-check.ru.",
     "num_hyphens": "Hyphens in the host. Phishers glue words together: secure-paypal-login.com.",
     "num_digits": "Digits in the host. Random or look-alike names often contain numbers (paypa1).",
     "digit_ratio": "Digits divided by host length, so long and short hosts can be compared.",
