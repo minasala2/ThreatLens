@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     # attackers usually wait before scanning (the CIC victim's scan began 52 minutes after the
     # simulated click), so the hackathon default is 120. Change it, then press "Re-run correlation".
     corr_r1_window_minutes: int = 120
+    # How R1 treats time (supervisor, Oct 19: no fixed window). "fading" (default): the phishing
+    # evidence loses half its weight every corr_half_life_minutes after the click, so a scan 5
+    # minutes later counts almost fully and one 3 hours later barely; below corr_min_weight it
+    # no longer links (60 min and 0.1 -> about 3 h 20 min). "fixed": the old 120-minute cliff,
+    # kept so the experiment can compare the two.
+    corr_mode: str = "fading"
+    corr_half_life_minutes: float = 60.0
+    corr_min_weight: float = 0.1
     # A rule-only alert not confirmed by ML is at most "medium" (Appendix G), so it also counts at
     # most this much in an incident's combined score. Without the cap the port-scan rule's 0.93
     # alone would push every incident to critical, whatever the phishing score.

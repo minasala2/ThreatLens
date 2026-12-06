@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.models.incident import Incident
 from app.routers import live
-from app.services import live_capture, protection
+from app.services import correlation, live_capture, protection
 from app.services.live_capture import LiveError
 
 router = APIRouter(prefix="/protection", tags=["protection"])
@@ -47,6 +47,7 @@ def start(session: Session = Depends(get_session)) -> dict[str, Any]:
         home_net = protection.home_net_for(chosen, live_capture.local_ips(items))
         live_capture.parse_live_home_net(home_net)
         live_capture.save_home_net(session, home_net)
+        correlation.save_local_ips(session, live_capture.local_ips(items))  # one host, several IPs
         live_capture.capture.start(chosen["id"], home_net)
     except LiveError as exc:
         raise HTTPException(400, str(exc)) from None

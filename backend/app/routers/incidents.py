@@ -68,7 +68,8 @@ def detail(session: Session, incident: Incident) -> dict[str, Any]:
     return brief(incident, len(members)) | {
         "score_parts": incident.score_parts or [], "notes": incident.notes or [],
         "alerts": [alert_out(a, links[a.id]) | {"role": roles[a.id]} for a in members],
-        "window_minutes": settings.corr_r1_window_minutes, "rule_only_cap": settings.corr_rule_only_score_cap,
+        "window_minutes": settings.corr_r1_window_minutes, "corr_mode": settings.corr_mode,
+        "half_life_minutes": settings.corr_half_life_minutes, "rule_only_cap": settings.corr_rule_only_score_cap,
     }
 
 

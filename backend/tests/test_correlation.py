@@ -41,6 +41,13 @@ def db(client) -> Iterator:  # `client` runs the app start-up, which creates the
         _wipe(session)
 
 
+@pytest.fixture(autouse=True)
+def fixed_window(settings, monkeypatch):
+    """The tests below were written for the fixed 120-minute window and keep testing it (the
+    "fixed" mode still exists for the experiment). Fading-mode tests switch it back on."""
+    monkeypatch.setattr(settings, "corr_mode", "fixed")
+
+
 def phishing(db, at: datetime = CLICK, host: str | None = HOST, score: float = DEMO_URL_SCORE) -> Alert:
     alert = Alert(source="phishing", alert_type="phishing_url", severity="medium", score=score,
                   title="Phishing link dropbox-share-files.com", explanation=[], host_ip=host,
@@ -374,3 +381,69 @@ def test_marking_one_of_two_network_alerts_false_positive_updates_the_incident(c
     # Marking the LAST network alert false positive removes the incident.
     client.patch(f"/api/alerts/{scan.id}", json={"status": "false_positive"})
     assert _incidents(db) == []
+
+
+# ----- fading correlation (default since 2026-12-06) and one host with several addresses -------------
+def test_fading_mode_weights_the_click_by_time(db, settings, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "corr_mode", "fading")
+    phish = phishing(db)
+    net = network(db, datetime(2017, 7, 6, 15, 7))  # 52 min after the click
+    run(db, phish, net)
+    [incident] = incidents(db)
+    weight = 0.5 ** (52 / settings.corr_half_life_minutes)
+    parts = {p["alert_id"]: p for p in incident.score_parts}
+    assert parts[phish.id]["used"] == pytest.approx(DEMO_URL_SCORE * weight, abs=1e-6)
+    assert "faded" in parts[phish.id]["note"]
+    assert incident.combined_score == pytest.approx(1 - (1 - DEMO_URL_SCORE * weight) * (1 - 0.74), abs=1e-6)
+    assert incident.severity == "high"
+
+
+@pytest.mark.parametrize(("gap", "links"), [(1, True), (150, True), (190, True), (210, False)])
+def test_fading_mode_has_no_120_minute_cliff(db, settings, monkeypatch, gap: int, links: bool) -> None:
+    """60-min half-life and 0.1 minimum weight: links up to about 199 minutes, fading all the way."""
+    monkeypatch.setattr(settings, "corr_mode", "fading")
+    phish = phishing(db)
+    net = network(db, CLICK + timedelta(minutes=gap))
+    run(db, phish, net)
+    assert len(incidents(db)) == (1 if links else 0)
+
+
+def test_a_click_soon_before_the_scan_counts_almost_fully(db, settings, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "corr_mode", "fading")
+    phish = phishing(db)
+    near = correlation.time_weight(phish, network(db, CLICK + timedelta(minutes=1)))
+    far = correlation.time_weight(phish, network(db, CLICK + timedelta(minutes=180)))
+    assert near > 0.98 and far == pytest.approx(0.125, abs=1e-3)
+
+
+def test_wifi_click_and_lab_adapter_scan_are_one_host(db) -> None:
+    """The website watch names the laptop by its Wi-Fi IP; the scan by its VirtualBox IP."""
+    from app.models.app_setting import AppSetting
+
+    phish = phishing(db, host="172.20.10.12")
+    net = network(db, CLICK + timedelta(minutes=5), host="192.168.56.1")
+    run(db, phish, net)
+    assert incidents(db) == []  # without knowing they are one machine: no link
+    correlation.save_local_ips(db, ["172.20.10.12", "192.168.56.1"])
+    try:
+        run(db, phish, net)
+        [incident] = incidents(db)
+        assert {a.id for a in correlation.linked_alerts(db, incident)} == {phish.id, net.id}
+        other = phishing(db, host="192.168.10.9")  # another machine never joins
+        assert correlation.same_host(db, other.host_ip) == {"192.168.10.9"}
+    finally:
+        db.execute(delete(AppSetting).where(AppSetting.key == correlation.LOCAL_IPS_KEY))
+        db.commit()
+
+
+def test_a_blocked_attempt_is_not_a_click(db) -> None:
+    """Decision A: the blocklist stopped the visit, so a later scan does not make an incident."""
+    blocked = phishing(db)
+    blocked.alert_type = "blocked_site"
+    db.commit()
+    net = network(db, CLICK + timedelta(minutes=5))
+    run(db, blocked, net)
+    assert incidents(db) == []
+    real = phishing(db, at=CLICK + timedelta(minutes=1))  # a real flagged click still links
+    run(db, real)
+    assert len(incidents(db)) == 1

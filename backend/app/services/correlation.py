@@ -21,6 +21,7 @@ R4 scan_then_attack (time). The `rule` column on Incident leaves room for them.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from collections.abc import Iterable
@@ -50,8 +51,15 @@ def end_of(alert: Alert) -> datetime:
     return alert.last_seen or alert.event_time
 
 
+# A blocked attempt (blocklist) means the visit was STOPPED: the user never reached the site, so it
+# is not evidence of a compromise and never starts an R1 incident (decision A, 2026-12-06). It
+# still raises its own alert.
+BLOCKED_ATTEMPT_TYPES = ("blocked_site", "blocked_email")
+
+
 def is_phishing(alert: Alert) -> bool:
-    return alert.source == "phishing"
+    """A phishing event that can start an R1 incident: a flagged link, not a blocked attempt."""
+    return alert.source == "phishing" and alert.alert_type not in BLOCKED_ATTEMPT_TYPES
 
 
 def is_network(alert: Alert) -> bool:
@@ -71,19 +79,75 @@ def is_originator(alert: Alert) -> bool:
 
 
 def r1_window() -> timedelta:
-    return timedelta(minutes=get_settings().corr_r1_window_minutes)
+    """How far after the click a network alert is searched for (both modes)."""
+    s = get_settings()
+    if s.corr_mode == "fixed":
+        return timedelta(minutes=s.corr_r1_window_minutes)
+    # fading: where the weight reaches corr_min_weight, e.g. 60 min x log2(10) = 199 min
+    return timedelta(minutes=s.corr_half_life_minutes * math.log2(1 / s.corr_min_weight))
 
 
-def r1_links(phish: Alert, net: Alert, window: timedelta) -> bool:
+def time_weight(phish: Alert, net: Alert) -> float:
+    """How much the click still counts when the network activity starts: 1.0 at the click,
+    halving every corr_half_life_minutes (fading mode); always 1.0 in fixed mode."""
+    s = get_settings()
+    if s.corr_mode == "fixed":
+        return 1.0
+    gap_min = max(0.0, (start_of(net) - end_of(phish)).total_seconds() / 60)
+    return 0.5 ** (gap_min / s.corr_half_life_minutes)
+
+
+# ----- one computer, several addresses ----------------------------------------------------------
+# This laptop is the same machine whether an alert names its Wi-Fi address (website watch) or its
+# VirtualBox lab address (port scan). Protection and live mode save the laptop's own addresses
+# here; correlation treats them as one host. Other hosts (e.g. the CIC victim) are unaffected.
+LOCAL_IPS_KEY = "local_host_ips"
+
+
+def local_ips(session: Session) -> set[str]:
+    from app.models.app_setting import AppSetting
+
+    row = session.get(AppSetting, LOCAL_IPS_KEY)
+    try:
+        return set(json.loads(row.value)) if row else set()
+    except (ValueError, TypeError):
+        return set()
+
+
+def save_local_ips(session: Session, ips: Iterable[str]) -> None:
+    from app.models.app_setting import AppSetting
+
+    value = json.dumps(sorted({ip for ip in ips if ip}))
+    row = session.get(AppSetting, LOCAL_IPS_KEY)
+    if row is None:
+        session.add(AppSetting(key=LOCAL_IPS_KEY, value=value))
+    else:
+        row.value = value
+    session.commit()
+
+
+def same_host(session: Session, ip: str | None) -> set[str]:
+    """Every address that means the same machine as `ip`."""
+    if not ip:
+        return set()
+    mine = local_ips(session)
+    return mine | {ip} if ip in mine else {ip}
+
+
+def r1_links(phish: Alert, net: Alert, window: timedelta, hosts: set[str] | None = None) -> bool:
     """True if `net` is evidence that the host which clicked `phish` was compromised."""
-    return (
+    hosts = hosts if hosts is not None else ({phish.host_ip} if phish.host_ip else set())
+    if not (
         bool(phish.host_ip)
-        and net.host_ip == phish.host_ip
+        and is_phishing(phish)
+        and net.host_ip in hosts
         and is_network(net)
         and is_originator(net)
         and start_of(net) > start_of(phish)  # strictly after the click
-        and start_of(net) - end_of(phish) <= window  # inclusive: exactly 120 min still links
-    )
+        and start_of(net) - end_of(phish) <= window  # fixed mode: exactly 120 min still links
+    ):
+        return False
+    return get_settings().corr_mode == "fixed" or time_weight(phish, net) >= get_settings().corr_min_weight - 1e-9
 
 
 # ----- scoring --------------------------------------------------------------------------------
@@ -135,8 +199,16 @@ def recompute(session: Session, incident: Incident) -> None:
         return
     cap = get_settings().corr_rule_only_score_cap
     parts = []
+    nets = [a for a in members if is_network(a)]
+    first_net = min(nets, key=start_of) if nets else None
     for alert in members:
         used, note = counted_score(alert, cap)
+        if is_phishing(alert) and first_net is not None and get_settings().corr_mode != "fixed":
+            weight = time_weight(alert, first_net)
+            if weight < 1.0:
+                gap = (start_of(first_net) - end_of(alert)).total_seconds() / 60
+                used = used * weight
+                note = f"faded to {weight:.0%}: network activity began {gap:.0f} min after the click"
         parts.append({"alert_id": alert.id, "alert_type": alert.alert_type, "source": alert.source,
                       "raw": round(alert.score, 6), "used": round(used, 6), "note": note})
     score = combined_score(p["used"] for p in parts)
@@ -181,19 +253,21 @@ def correlate(session: Session, alert: Alert, notes: bool = True) -> list[Incide
         return touched  # recorrelate_host removes it from incidents it was already in
     if is_phishing(alert) and alert.host_ip:
         # Look FORWARD: this host's own network alerts that start after the click.
+        hosts = same_host(session, alert.host_ip)
         candidates = session.scalars(select(Alert).where(
-            Alert.host_ip == alert.host_ip, Alert.source.like("ids%"), Alert.status != FALSE_POSITIVE,
+            Alert.host_ip.in_(hosts), Alert.source.like("ids%"), Alert.status != FALSE_POSITIVE,
             Alert.event_time > start_of(alert), Alert.event_time <= end_of(alert) + window))
-        nets = [n for n in candidates if r1_links(alert, n, window)]
+        nets = [n for n in candidates if r1_links(alert, n, window, hosts)]
         if nets:
             touched.append(_upsert_r1(session, alert, nets, notes))
     elif is_network(alert) and is_originator(alert) and alert.host_ip:
         # Look BACK: phishing clicks on this host shortly before the activity started.
+        hosts = same_host(session, alert.host_ip)
         candidates = session.scalars(select(Alert).where(
-            Alert.host_ip == alert.host_ip, Alert.source == "phishing", Alert.status != FALSE_POSITIVE,
+            Alert.host_ip.in_(hosts), Alert.source == "phishing", Alert.status != FALSE_POSITIVE,
             Alert.event_time < start_of(alert)).order_by(Alert.id))
         for phish in candidates:
-            if r1_links(phish, alert, window):
+            if r1_links(phish, alert, window, hosts):
                 touched.append(_upsert_r1(session, phish, [alert], notes))
     # An extended alert may already sit in incidents the search above did not reach: refresh them.
     seen = {i.id for i in touched}
@@ -234,13 +308,14 @@ def recorrelate_host(session: Session, host_ip: str, reason: str) -> dict[str, l
     removed; one that lost only some alerts is updated (scores recomputed) and gets a note.
     Incidents whose key still matches keep their id, status and notes. Commits.
     """
-    incidents = list(session.scalars(select(Incident).where(Incident.host_ip == host_ip)))
+    hosts = same_host(session, host_ip)  # this laptop: all of its addresses
+    incidents = list(session.scalars(select(Incident).where(Incident.host_ip.in_(hosts))))
     before = {i.id: set(session.scalars(select(IncidentAlert.alert_id).where(IncidentAlert.incident_id == i.id)))
               for i in incidents}
     if before:
         session.execute(delete(IncidentAlert).where(IncidentAlert.incident_id.in_(before)))
         session.flush()
-    alerts = sorted(session.scalars(select(Alert).where(Alert.host_ip == host_ip)), key=lambda a: (start_of(a), a.id))
+    alerts = sorted(session.scalars(select(Alert).where(Alert.host_ip.in_(hosts))), key=lambda a: (start_of(a), a.id))
     for alert in alerts:
         correlate(session, alert, notes=False)
     removed, updated = [], []
@@ -258,7 +333,7 @@ def recorrelate_host(session: Session, host_ip: str, reason: str) -> dict[str, l
             recompute(session, incident)
             updated.append(incident.id)
     session.commit()
-    after = set(session.scalars(select(Incident.id).where(Incident.host_ip == host_ip)))
+    after = set(session.scalars(select(Incident.id).where(Incident.host_ip.in_(hosts))))
     return {"removed": removed, "updated": updated, "created": sorted(after - set(before))}
 
 

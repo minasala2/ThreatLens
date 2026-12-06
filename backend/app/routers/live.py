@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.ml import inference
 from app.models.model_record import SLOT_URL
-from app.services import live_capture
+from app.services import correlation, live_capture
 from app.services.live_capture import LiveError, capture
 from app.services.live_dns import watcher
 
@@ -88,6 +88,7 @@ def start(body: LiveStartIn, session: Session = Depends(get_session)) -> dict[st
     try:
         live_capture.parse_live_home_net(body.home_net)
         live_capture.save_home_net(session, body.home_net)
+        correlation.save_local_ips(session, live_capture.local_ips(_interfaces()))  # one host, several IPs
         capture.start(body.iface, body.home_net)
         if body.watch_dns:
             try:

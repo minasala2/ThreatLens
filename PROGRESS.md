@@ -316,3 +316,18 @@ Unblock -> the site's hosts lines disappear.
   Runs #41/#42 are NOT registered; their higher score is likely the subdomain bias returning.
 - Code: EXTRACTOR_VERSION back to host-v1 (default for new feature sets); host-v2 still readable. The
   .edu.iq false positives stay handled by the organisation trusted list.
+
+### 2026-12-06: supervisor items 1 (real click) and 2 (no fixed window)
+- One host, several addresses: protection/live start save the laptop's own IPs (app_settings
+  `local_host_ips`); correlation treats any of them as the same host (Wi-Fi IP from the website watch,
+  VirtualBox 192.168.56.1 from the scan). Other hosts unchanged. Needed for a REAL browser click to link.
+- Fading correlation (default `corr_mode="fading"`): the phishing alert's counted score is multiplied by
+  0.5^(gap / corr_half_life_minutes) (60), gap = network start - click; links while the weight >= 0.1
+  (about 199 min). `corr_mode="fixed"` keeps the old 120-min window for comparison in the experiment.
+  Effect on the demos: CIC pair (gap 52 min) 0.890 -> about 0.822 (still high); live lab (gap ~1 min) about 0.887.
+- Tests: old correlation tests run in fixed mode (autouse fixture); new tests for fading and one-host linking.
+- To do in the lab: unblock dropbox-share-files.com (Blocked page) before real-click runs.
+- Decision A (2026-12-06): blocked attempts (alert types blocked_site / blocked_email) no longer start or join an R1
+  incident (`is_phishing` excludes them); they still raise their own alert. Found when incident #4 linked a blocked visit
+  of dropbox-share-files.com to a scan 53 minutes later. Finding: v0.dev (legitimate) was auto-blocked at 12:04 (score
+  0.997, main reason: '.dev' ending is 99% phishing in PhiUSIIL); unblocked by the student and remembered.
