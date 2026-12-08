@@ -416,3 +416,17 @@ of the 1-in-6 Benign sample); macro-F1 of E1/E2 depends on that sample and is no
 Reading: the per-flow model learns the flow pattern of the TOOLS it saw, not "DoS" in general; a random split hides this
 (0.995). Supports rules + correlation (the live rules caught every lab attack) and the Sommer & Paxson / Arp et al.
 critique. Still to do: a true cross-dataset test (train CIC-IDS2017, test CSE-CIC-IDS2018) needs a 2018 download.
+
+### 2026-12-08: real-click test PASSED + false-link decision
+- Supervisor item 1 done for real: Edge click on dropbox-share-files.com 14:02:04 (alert #44, Wi-Fi 172.20.10.12) ->
+  nmap ssh-brute from the laptop 14:03:00 (alert #45, lab IP 192.168.56.1) -> incident #8 "phishing click, then
+  brute_force", HIGH, 0.889, created 14:03:45 (about 45 s after the attack started). One-host aliasing worked.
+- Found: incidents #5-#7 (7 Dec, critical) are FALSE LINKS: background DNS lookups flagged at 14:11 (grsddbxzxicjt.site,
+  imovpznxkujbh.space, cdn.jetboost.io) were treated as clicks and linked to a lab brute force 93 min later
+  (fading weight ~0.34); one attack -> three incidents.
+- DECISION (student): A now, B later. Keep the current behaviour and MEASURE false links in the experiment (S2-S4) as
+  the "before" result. Later fix B (count only deliberate visits, e.g. ignore names looked up in background bursts;
+  one attack joins only the most recent click's incident) and re-run the experiment as the "after" result.
+- Also found: an hping3 flood left running in Kali for ~1 h (13:12-14:12, ~4 million SYNs) stayed ONE alert (#43).
+- Limitation: the DNS watch scans each name once per protection session, so a repeat visit to the same site raises no
+  new alert until protection is restarted (by design, avoids duplicates).
