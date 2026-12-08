@@ -400,3 +400,19 @@ Unblock -> the site's hosts lines disappear.
   the same time and the Python capture (scapy callback per packet) could not keep up; still 2.4x the threshold.
   Limitation for the report: capture throughput, not the rule, is the bottleneck at high packet rates.
 - Earlier (2026-12-07): brute force alert #33 (one alert after the flood-fold fix). Port scan: alerts #19, #22.
+
+### 2026-12-08: generalization test of the network model (Chapter 4)
+Script: backend/scripts/generalization_test.py (same settings as the app's RF: 200 trees, balanced weights, median
+imputer fitted on train, Flow ID/IPs/ports/Timestamp dropped, dedup before split, 300k cap). Data: CIC-IDS2017 day
+files, every attack row + 1 in 6 BENIGN rows. Run by Claude in its workspace (scikit-learn 1.9.1), not inside the app.
+Results: docs/results/generalization_results_2026-12-08.json. Report DETECTION RATE and FALSE-ALARM RATE (independent
+of the 1-in-6 Benign sample); macro-F1 of E1/E2 depends on that sample and is not a headline number.
+| Test | Train | Test | Attack detection | Normal flagged |
+|---|---|---|---|---|
+| E0 random 70/30 split | all days | same days | 99.9 % (macro-F1 0.995) | 0.11 % |
+| E1 unseen DoS tool, new day | Mon-Wed (Hulk, GoldenEye, slowloris, Slowhttptest) | Fri LOIC DDoS | 63.5 % | 0.09 % |
+| E2 reverse | Mon+Tue + Fri LOIC DDoS | Wed 4 DoS tools | 0.05 % | 0.07 % |
+| E3 unseen class | E1 model (no PortScan) | Fri PortScan | 6.0 % flagged as any attack | 0.19 % |
+Reading: the per-flow model learns the flow pattern of the TOOLS it saw, not "DoS" in general; a random split hides this
+(0.995). Supports rules + correlation (the live rules caught every lab attack) and the Sommer & Paxson / Arp et al.
+critique. Still to do: a true cross-dataset test (train CIC-IDS2017, test CSE-CIC-IDS2018) needs a 2018 download.

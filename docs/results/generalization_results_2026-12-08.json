@@ -1,0 +1,369 @@
+{
+  "E0_random_split": {
+    "rows": 175219,
+    "macro_f1_known_classes": 0.9947,
+    "per_class": {
+      "Benign": {
+        "precision": 0.9984,
+        "recall": 0.9989,
+        "f1-score": 0.9987,
+        "support": 75357.0
+      },
+      "BruteForce": {
+        "precision": 0.9978,
+        "recall": 0.9949,
+        "f1-score": 0.9964,
+        "support": 2746.0
+      },
+      "DoS/DDoS": {
+        "precision": 0.9992,
+        "recall": 0.9988,
+        "f1-score": 0.999,
+        "support": 96529.0
+      },
+      "PortScan": {
+        "precision": 0.9798,
+        "recall": 0.9898,
+        "f1-score": 0.9847,
+        "support": 587.0
+      }
+    },
+    "confusion": {
+      "labels": [
+        "Benign",
+        "BruteForce",
+        "DoS/DDoS",
+        "PortScan"
+      ],
+      "matrix": [
+        [
+          75277,
+          6,
+          74,
+          0
+        ],
+        [
+          14,
+          2732,
+          0,
+          0
+        ],
+        [
+          107,
+          0,
+          96410,
+          12
+        ],
+        [
+          2,
+          0,
+          4,
+          581
+        ]
+      ]
+    },
+    "by_original_label": {
+      "BENIGN": {
+        "rows": 75357,
+        "predicted": {
+          "Benign": 75277,
+          "DoS/DDoS": 74,
+          "BruteForce": 6
+        }
+      },
+      "DDoS": {
+        "rows": 38407,
+        "predicted": {
+          "DoS/DDoS": 38389,
+          "Benign": 18
+        }
+      },
+      "DoS GoldenEye": {
+        "rows": 3157,
+        "predicted": {
+          "DoS/DDoS": 3154,
+          "Benign": 3
+        }
+      },
+      "DoS Hulk": {
+        "rows": 51733,
+        "predicted": {
+          "DoS/DDoS": 51655,
+          "Benign": 67,
+          "PortScan": 11
+        }
+      },
+      "DoS Slowhttptest": {
+        "rows": 1596,
+        "predicted": {
+          "DoS/DDoS": 1587,
+          "Benign": 9
+        }
+      },
+      "DoS slowloris": {
+        "rows": 1636,
+        "predicted": {
+          "DoS/DDoS": 1625,
+          "Benign": 10,
+          "PortScan": 1
+        }
+      },
+      "FTP-Patator": {
+        "rows": 1801,
+        "predicted": {
+          "BruteForce": 1793,
+          "Benign": 8
+        }
+      },
+      "PortScan": {
+        "rows": 587,
+        "predicted": {
+          "PortScan": 581,
+          "DoS/DDoS": 4,
+          "Benign": 2
+        }
+      },
+      "SSH-Patator": {
+        "rows": 945,
+        "predicted": {
+          "BruteForce": 939,
+          "Benign": 6
+        }
+      }
+    }
+  },
+  "E1_new_day_unseen_dos_tool": {
+    "rows": 144016,
+    "macro_f1_known_classes": 0.5915,
+    "per_class": {
+      "Benign": {
+        "precision": 0.2549,
+        "recall": 0.9991,
+        "f1-score": 0.4062,
+        "support": 16000.0
+      },
+      "BruteForce": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "DoS/DDoS": {
+        "precision": 0.9998,
+        "recall": 0.6351,
+        "f1-score": 0.7768,
+        "support": 128016.0
+      }
+    },
+    "confusion": {
+      "labels": [
+        "Benign",
+        "BruteForce",
+        "DoS/DDoS"
+      ],
+      "matrix": [
+        [
+          15985,
+          1,
+          14
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          46715,
+          0,
+          81301
+        ]
+      ]
+    },
+    "by_original_label": {
+      "BENIGN": {
+        "rows": 16000,
+        "predicted": {
+          "Benign": 15985,
+          "DoS/DDoS": 14,
+          "BruteForce": 1
+        }
+      },
+      "DDoS": {
+        "rows": 128016,
+        "predicted": {
+          "DoS/DDoS": 81301,
+          "Benign": 46715
+        }
+      }
+    }
+  },
+  "E2_reverse_unseen_dos_tools": {
+    "rows": 262596,
+    "macro_f1_known_classes": 0.2082,
+    "per_class": {
+      "Benign": {
+        "precision": 0.2622,
+        "recall": 0.9993,
+        "f1-score": 0.4154,
+        "support": 68848.0
+      },
+      "BruteForce": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "DoS/DDoS": {
+        "precision": 0.7259,
+        "recall": 0.0005,
+        "f1-score": 0.001,
+        "support": 193748.0
+      }
+    },
+    "confusion": {
+      "labels": [
+        "Benign",
+        "BruteForce",
+        "DoS/DDoS"
+      ],
+      "matrix": [
+        [
+          68798,
+          13,
+          37
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          193631,
+          19,
+          98
+        ]
+      ]
+    },
+    "by_original_label": {
+      "BENIGN": {
+        "rows": 68848,
+        "predicted": {
+          "Benign": 68798,
+          "DoS/DDoS": 37,
+          "BruteForce": 13
+        }
+      },
+      "DoS GoldenEye": {
+        "rows": 10286,
+        "predicted": {
+          "Benign": 10286
+        }
+      },
+      "DoS Hulk": {
+        "rows": 172849,
+        "predicted": {
+          "Benign": 172751,
+          "DoS/DDoS": 98
+        }
+      },
+      "DoS Slowhttptest": {
+        "rows": 5228,
+        "predicted": {
+          "Benign": 5210,
+          "BruteForce": 18
+        }
+      },
+      "DoS slowloris": {
+        "rows": 5385,
+        "predicted": {
+          "Benign": 5384,
+          "BruteForce": 1
+        }
+      }
+    }
+  },
+  "E3_unseen_class_portscan": {
+    "rows": 22376,
+    "macro_f1_known_classes": 0.9559,
+    "per_class": {
+      "Benign": {
+        "precision": 0.9172,
+        "recall": 0.9981,
+        "f1-score": 0.9559,
+        "support": 20418.0
+      },
+      "BruteForce": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "DoS/DDoS": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "PortScan": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1958.0
+      }
+    },
+    "confusion": {
+      "labels": [
+        "Benign",
+        "BruteForce",
+        "DoS/DDoS",
+        "PortScan"
+      ],
+      "matrix": [
+        [
+          20380,
+          3,
+          35,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1841,
+          1,
+          116,
+          0
+        ]
+      ]
+    },
+    "by_original_label": {
+      "BENIGN": {
+        "rows": 20418,
+        "predicted": {
+          "Benign": 20380,
+          "DoS/DDoS": 35,
+          "BruteForce": 3
+        }
+      },
+      "PortScan": {
+        "rows": 1958,
+        "predicted": {
+          "Benign": 1841,
+          "DoS/DDoS": 116,
+          "BruteForce": 1
+        }
+      }
+    },
+    "portscan_flagged_as_any_attack": 0.0598,
+    "normal_flagged_as_attack": 0.0019
+  }
+}
