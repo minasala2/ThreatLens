@@ -388,3 +388,15 @@ Unblock -> the site's hosts lines disappear.
      (POST /api/blocklist/resync) when running as admin.
   4. `emergency-unblock.bat` (self-elevating) + tools/emergency-unblock.ps1: removes both URLBlocklist keys and the
      Threatifier hosts section without the app. A test checks its markers match the app's.
+
+### 2026-12-08: live lab results, DoS and DDoS (all three scope classes now verified live)
+- DDoS: `sudo hping3 -S -p 80 --flood --rand-source 192.168.56.1` from Kali (about 30 s, overlapping the DoS test).
+  -> ONE alert #41 syn_flood "(DDoS)" against 192.168.56.1 (target role): 83,507 SYNs captured from 83,500 spoofed
+  sources, peak 73,434 in one minute. 0 packets dropped by the buffer. No R1 incident (the laptop was attacked, not
+  compromised): correct.
+- DoS: `nping --tcp -p 80 --flags syn --rate 1000 -c 15000 192.168.56.101` from the laptop (admin PowerShell).
+  nping: 15,000 sent, 15,000 RST replies. -> alert #42 syn_flood "(DoS)" against 192.168.56.101, 1 source, originator
+  192.168.56.1, 2,425 SYNs captured. Finding: only ~16% of the DoS packets were captured because the DDoS flood ran at
+  the same time and the Python capture (scapy callback per packet) could not keep up; still 2.4x the threshold.
+  Limitation for the report: capture throughput, not the rule, is the bottleneck at high packet rates.
+- Earlier (2026-12-07): brute force alert #33 (one alert after the flood-fold fix). Port scan: alerts #19, #22.
