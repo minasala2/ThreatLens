@@ -43,6 +43,16 @@ export function BlockedPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const resync = useMutation({
+    mutationFn: api.resyncBlocklist,
+    onSuccess: (r) => {
+      refresh();
+      if (r.warning) toast.error(r.warning);
+      else if (r.status.stuck_in_browser.length === 0) toast.success("Browser and hosts file match the list again.");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (value.trim()) add.mutate();
@@ -70,6 +80,34 @@ export function BlockedPage() {
         <Stat label="Blocked email addresses" value={items.filter((i) => i.kind === "email").length} />
         <Stat label="Attempts stopped" value={attempts} />
       </div>
+
+      {status && status.stuck_in_browser.length > 0 && (
+        <div role="alert" className="card border-l-4 border-red-500 bg-red-950/40 text-sm text-red-100">
+          <p className="font-semibold text-red-300">
+            Still blocked in your browser: {status.stuck_in_browser.join(", ")}
+          </p>
+          <p className="mt-1">
+            You unblocked {status.stuck_in_browser.length === 1 ? "this site" : "these sites"} here, but Chrome/Edge still
+            block {status.stuck_in_browser.length === 1 ? "it" : "them"}.{" "}
+            {status.admin
+              ? "Click Fix now."
+              : <>Threatifier is not running as administrator. Close it and start it with <b>start-live-admin.bat</b> (right-click, Run as administrator), or run <b>emergency-unblock.bat</b>.</>}
+          </p>
+          {status.admin && (
+            <button className="btn-primary mt-2" onClick={() => resync.mutate()} disabled={resync.isPending}>
+              Fix now
+            </button>
+          )}
+        </div>
+      )}
+
+      {status && !status.admin && (
+        <p role="alert" className="card border-l-4 border-red-500 text-sm text-red-200">
+          <b>Not running as administrator.</b> Blocking AND unblocking cannot reach Windows or your browser right now, so
+          what you change here will not take effect. Close the app and start it with <b>start-live-admin.bat</b>
+          (right-click, Run as administrator).
+        </p>
+      )}
 
       {notEnforced > 0 && (
         <p className="card border-l-4 border-amber-400 text-sm text-amber-200">

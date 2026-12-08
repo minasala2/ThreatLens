@@ -337,3 +337,54 @@ Unblock -> the site's hosts lines disappear.
   vanished on re-run). 7 days, not forever, because DHCP can later give an old IP to another device (false same-host).
   Old list format still loads. The morning IP was already overwritten before this fix, so #5 returns only if that IP is
   seen again within 7 days.
+- Browser policy layer (2026-12-07, student request: "block in normal windows too"): `services/browser_policy.py`
+  writes the blocked sites into HKLM Edge + Chrome `URLBlocklist` policy as well as the hosts file. Reason: the hosts
+  file only stops NEW lookups; a normal browser window with an open connection/own DNS cache kept reaching google.com
+  for minutes, while InPrivate was blocked at once. The browser checks the policy on every page load. Keeps entries
+  someone else put there; remembers ours in app_settings `browser_policy_owned`. Admin only; off in tests and non-Windows.
+  Side effect: Edge shows "Your browser is managed by your organization" while a site is blocked.
+- Gap 1, desktop notifications (2026-12-07, student approved): `services/notify.py` shows a Windows toast (PowerShell +
+  built-in notification API, no new package; text passed via env vars, not pasted into the script) for: a visit to a
+  blocked site (DNS watch), a flagged site from the DNS watch (wording says if it was auto-blocked), and a NEW live R1
+  incident (not on "Re-run correlation"). Same event muted for `notify_repeat_minutes` (10). Click opens the dashboard
+  page (`notify_open_url`, default http://localhost:5173). Off in tests and non-Windows; `notify_desktop=False` turns it off.
+- Gap 2 (warn BEFORE a new, unknown site loads = Threatifier as the laptop's DNS resolver) NOT built: left for the
+  supervisor to decide; report as limitation/future work. Today the DNS watch listens in parallel, so known-blocked sites
+  are stopped before, new sites are warned during/after and auto-blocked from the next visit.
+
+### 2026-12-07: live brute-force and DoS detection (network track, student approved "1+2")
+- Before: live mode detected only PortScan; BruteForce and DoS/DDoS existed only for flow files (ML). Now all three
+  scope classes are detected on real traffic (rules, capped at medium until ML confirms, like port_scan).
+- brute_force (live): the existing Phase 7 rule (> 20 connections/min from one source to port 21/22) now runs in
+  live_capture.check_rows; brute force during a scan by the same source is folded into the scan alert.
+- syn_flood (new, live only): > 1,000 SYNs/min to ONE destination on <= 10 ports, all sources together; one alert per
+  victim (DoS = 1 source, DDoS = many; spoofed --rand-source stays ONE alert). Extends by victim, not source. Flood
+  packets are not kept in the slow-scan memory. The port limit keeps big port scans out (nmap -p- = scan, not flood).
+- Offline CIC analysis unchanged (no new rule there), so Phase 7 numbers stay valid.
+- New live network alerts raise a desktop notification (notify.network_attack).
+- Rule check on simulated tool traffic (pandas only): ssh-brute 240/min, hydra 55/min -> brute_force; 3 SSH logins ->
+  nothing; nping 2000/s and hping3 --rand-source -> syn_flood; nmap 1-1000 and -p- -> port_scan only; busy browsing
+  and 900 conns/min to one server -> nothing. Known limits: UDP/ICMP floods are not seen (SYN-only capture); a
+  legitimate client making > 1,000 connections/min to one port would be flagged; brute force on RDP (3389) not covered.
+- Tests: tests/test_live_attacks.py (11).
+- Live test 15:44: nmap ssh-brute laptop -> Kali gave brute_force alert #31 (peak 2,106 conns/min to port 22, originator)
+  AND syn_flood alert #32 for the same attack (sshd refused most connections, nmap retried). Fix: a one-source flood on
+  login ports only, overlapping that source's brute-force episode, is attached to the brute-force alert
+  (fold_floods_into_brute_force); a DDoS on port 22 stays a flood. #32 kept in the DB as the recorded false positive.
+- Tests: tests/test_live_attacks.py (13).
+
+### 2026-12-08: incident — google.com stuck blocked in Chrome after unblocking (student: "never let that happen again")
+- What happened: google.com was unblocked in Threatifier, but Chrome kept showing "Your organization doesn't allow you
+  to view this site". The URLBlocklist entry stayed in the registry. Cause: (1) the backend ran WITHOUT admin at least
+  once, so registry changes failed silently (only a short toast); (2) browser_policy only removed entries it still
+  remembered as its own, and google.com had dropped out of that record, so a later admin run left it alone. The exact
+  moment it dropped out is not logged. Fixed by hand: admin `reg delete` of both URLBlocklist keys.
+- Safeguards:
+  1. `browser_policy_owned` now only GROWS and is saved BEFORE the registry is written: any entry the app ever wrote
+     is removed as soon as it is no longer blocked, including leftovers from failed runs.
+  2. The browser layer is synced even when the hosts file write fails (an unblock reaches the browser whenever possible).
+  3. GET /api/blocklist reports `admin` and `stuck_in_browser` (our entries still in Chrome/Edge but not blocked):
+     red banner on EVERY page (StuckBlockBanner) + red banners on the Blocked page, with a "Fix now" button
+     (POST /api/blocklist/resync) when running as admin.
+  4. `emergency-unblock.bat` (self-elevating) + tools/emergency-unblock.ps1: removes both URLBlocklist keys and the
+     Threatifier hosts section without the app. A test checks its markers match the app's.

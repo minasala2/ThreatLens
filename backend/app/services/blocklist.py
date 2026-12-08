@@ -3,7 +3,9 @@
 Websites are blocked with the operating system's hosts file: each blocked name points to
 127.0.0.1 (this computer), so the browser never reaches the real server. Only the part between
 our two marker lines is ever changed; everything else in the hosts file is kept as it is.
-Writing the hosts file needs administrator rights (start-live-admin.bat). Without them the site
+Writing the hosts file needs administrator rights (start-live-admin.bat). A second layer
+(browser_policy.py) puts the same sites in Edge's and Chrome's block-list policy, so a browser
+window that already has an open connection to the site is blocked too, not only new windows. Without them the site
 is still listed and still raises alerts (DNS watch, block listener), but it is not enforced.
 
 An attempt to open a blocked site, or a pasted email that involves a blocked address, creates a
@@ -194,12 +196,20 @@ def _flush_dns() -> None:
 def sync_hosts(session: Session) -> str | None:
     """Make the hosts file match the database and record which sites are enforced."""
     sites = session.scalars(select(BlockedItem).where(BlockedItem.kind == "site")).all()
-    error = write_hosts([s.value for s in sites])
+    values = [s.value for s in sites]
+    error = write_hosts(values)
     for s in sites:
-        s.enforced = error is None
+        s.enforced = error is None  # the hosts file is what blocks every app, so it decides
     session.commit()
     refresh_cache(session)
-    return error
+    # Second layer: Edge/Chrome policy, so windows with an open connection are blocked too. Run it
+    # EVEN when the hosts file failed: an unblock must reach the browser whenever it can.
+    from app.services import browser_policy
+
+    policy_error = browser_policy.sync(session, values)
+    if policy_error:
+        logger.warning(policy_error)
+    return error or policy_error
 
 
 # ----- adding and removing ---------------------------------------------------------------

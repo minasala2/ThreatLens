@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models.blocklist import BLOCK_KINDS, BlockedItem
-from app.services import blocklist
+from app.services import blocklist, browser_policy
 from app.services.block_listener import listener
 
 router = APIRouter(prefix="/blocklist", tags=["blocklist"])
@@ -37,14 +37,26 @@ def _out(item: BlockedItem) -> dict[str, Any]:
             "created_at": item.created_at.replace(tzinfo=timezone.utc) if item.created_at else None}
 
 
-def _status() -> dict[str, Any]:
-    return {"hosts_file": str(blocklist.hosts_path()), "listener": listener.status()}
+def _status(session: Session, items: list[BlockedItem]) -> dict[str, Any]:
+    sites = [i.value for i in items if i.kind == "site"]
+    return {"hosts_file": str(blocklist.hosts_path()), "listener": listener.status(),
+            # The Blocked page shows a red banner when either is wrong (never again a silent stuck block).
+            "admin": browser_policy.is_admin(),
+            "stuck_in_browser": browser_policy.stale_entries(session, sites)}
 
 
 @router.get("")
 def list_blocked(session: Session = Depends(get_session)) -> dict[str, Any]:
-    items = session.scalars(select(BlockedItem).order_by(BlockedItem.created_at.desc())).all()
-    return {"items": [_out(i) for i in items], "status": _status()}
+    items = list(session.scalars(select(BlockedItem).order_by(BlockedItem.created_at.desc())).all())
+    return {"items": [_out(i) for i in items], "status": _status(session, items)}
+
+
+@router.post("/resync")
+def resync(session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Make the hosts file and the browser block list match the list again (the "Fix now" button)."""
+    warning = blocklist.sync_hosts(session)
+    items = list(session.scalars(select(BlockedItem)).all())
+    return {"warning": warning, "status": _status(session, items)}
 
 
 @router.post("", status_code=201)

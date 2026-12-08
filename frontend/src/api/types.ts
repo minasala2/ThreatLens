@@ -1083,6 +1083,10 @@ export interface BlockedItem {
 export interface BlocklistStatus {
   hosts_file: string;
   listener: { enabled: boolean; ports_open: number[]; errors: Record<string, string>; attempts_seen: number };
+  /** false: blocking and UNBLOCKING cannot reach Windows or the browser. */
+  admin: boolean;
+  /** Sites the browser still blocks although Threatifier no longer does. Must be empty. */
+  stuck_in_browser: string[];
 }
 
 export interface LiveDnsFlag {

@@ -43,17 +43,20 @@ from app.services import alerts, correlation
 from app.services.network_rules import (
     BRUTE_FORCE,
     BRUTE_FORCE_MIN_FLOWS,
+    BRUTE_FORCE_PORTS,
     PORT_SCAN,
     PORT_SCAN_MIN_PORTS,
     RULE_CLASS,
     SLOW_SCAN,
     SLOW_SCAN_VARIANT,
+    SYN_FLOOD,
+    SYN_FLOOD_MIN_SYNS,
 )
 
 MERGE_GAP = pd.Timedelta(minutes=5)
 TOP_PORTS = 5
 KEPT_PORTS = 20  # port counts kept in evidence so a later extension can add to them
-THRESHOLDS = {PORT_SCAN: PORT_SCAN_MIN_PORTS, BRUTE_FORCE: BRUTE_FORCE_MIN_FLOWS}
+THRESHOLDS = {PORT_SCAN: PORT_SCAN_MIN_PORTS, BRUTE_FORCE: BRUTE_FORCE_MIN_FLOWS, SYN_FLOOD: SYN_FLOOD_MIN_SYNS}
 
 
 @dataclass
@@ -157,6 +160,27 @@ def rule_episodes(rule: str, hits: pd.DataFrame, windows: pd.DataFrame, gap: pd.
     return episodes
 
 
+def flood_episodes(hits: pd.DataFrame, windows: pd.DataFrame, gap: pd.Timedelta = MERGE_GAP) -> list[Episode]:
+    """syn_flood episodes, one per VICTIM (dst) and chain of minutes, whatever the sources.
+
+    hits: flood flows (time, src, dst, dport, host, role); windows: syn_flood_windows output.
+    src_ip is the most common source; the evidence keeps how many sources took part, which is
+    what tells a DoS (one source) from a DDoS (many) apart."""
+    episodes = []
+    for dst, part in _episode_rows(hits, ["dst"], gap):
+        dst = dst[0] if isinstance(dst, tuple) else dst
+        ep = _base(part, "ids-rule", SYN_FLOOD, _common(part["src"]))
+        start, end = pd.Timestamp(ep.first).floor("60s"), pd.Timestamp(ep.last)
+        own = windows[(windows["dst"] == dst) & (windows["window"] >= start) & (windows["window"] <= end)]
+        peak = own.loc[own["flows"].idxmax()]
+        ep.rule = {"name": SYN_FLOOD, "measure": "flows", "threshold": SYN_FLOOD_MIN_SYNS, "windows": int(len(own)),
+                   "peak": int(peak["flows"]), "peak_window": peak["window"].strftime("%Y-%m-%d %H:%M"),
+                   "victim": str(dst), "sources": int(part["src"].nunique())}
+        ep.score = round(1 - SYN_FLOOD_MIN_SYNS / ep.rule["peak"], 6)
+        episodes.append(ep)
+    return episodes
+
+
 def split_by_minimum(ml_eps: list[Episode], min_flows: int) -> tuple[list[Episode], list[Episode]]:
     """(episodes that become alerts, episodes below the minimum flow count)."""
     return [e for e in ml_eps if e.flow_count >= min_flows], [e for e in ml_eps if e.flow_count < min_flows]
@@ -182,6 +206,31 @@ def fold_brute_force_into_scans(scans: list[Episode], brutes: list[Episode],
             "windows": brute.rule["windows"], "peak_flows_per_minute": brute.rule["peak"],
             "first_seen": brute.first.isoformat(sep=" "), "last_seen": brute.last.isoformat(sep=" "),
             "note": f"repeated connections to port {ports} during the scan (brute-force pattern)",
+        })
+    return remaining
+
+
+def fold_floods_into_brute_force(brutes: list[Episode], floods: list[Episode],
+                                 gap: pd.Timedelta = MERGE_GAP) -> list[Episode]:
+    """A "flood" from ONE source, only on login ports (21/22), during that source's brute-force
+    episode IS the brute force: a password guesser retries refused connections so fast (sshd's
+    MaxStartups) that it can pass 1,000 SYNs a minute. Found live 2026-12-07: nmap ssh-brute
+    made 2,106 SYNs/min to port 22 and raised a brute_force AND a syn_flood alert. The flood is
+    attached to the brute-force alert instead. Returns the floods that stay alerts of their own;
+    a flood from many sources (DDoS) on port 22 stays a flood."""
+    remaining = []
+    for fl in floods:
+        rule = fl.rule or {}
+        login_only = set(fl.port_counts) <= set(BRUTE_FORCE_PORTS)
+        brute = next((b for b in brutes if b.src_ip == fl.src_ip and b.dst_ip == fl.dst_ip and _overlaps(b, fl, gap)), None)
+        if rule.get("sources", 0) != 1 or not login_only or brute is None:
+            remaining.append(fl)
+            continue
+        brute.during_scan.append({
+            "pattern": "syn_flood", "ports": sorted(fl.port_counts), "flows": fl.flow_count,
+            "windows": rule["windows"], "peak_flows_per_minute": rule["peak"],
+            "first_seen": fl.first.isoformat(sep=" "), "last_seen": fl.last.isoformat(sep=" "),
+            "note": "the password attack ran at flood rate (over 1,000 connection attempts a minute)",
         })
     return remaining
 
@@ -241,6 +290,15 @@ def describe(ep: Episode) -> tuple[str, list[str]]:
             lines = [f"{ep.src_ip} reached {rule['peak']:,} distinct destination ports in the minute starting "
                      f"{rule['peak_window']}; the rule fires above {rule['threshold']} ports per minute.",
                      f"The rule fired in {rule['windows']} one-minute window(s), {when}, {ep.flow_count:,} flows."]
+        elif ep.alert_type == SYN_FLOOD:
+            kind = "DDoS" if rule["sources"] > 1 else "DoS"
+            title = f"SYN flood ({kind}) against {rule['victim']}: {rule['peak']:,} connection attempts in one minute (rule)"
+            lines = [f"{rule['victim']} received {rule['peak']:,} connection attempts (SYN) in the minute starting "
+                     f"{rule['peak_window']}, aimed at port(s) {_ports_text(ep.port_counts)}; the rule fires above "
+                     f"{rule['threshold']:,} per minute to one machine on at most 10 ports.",
+                     f"{rule['sources']:,} source address(es) took part"
+                     + (f", most from {ep.src_ip}." if rule["sources"] > 1 else f": {ep.src_ip}.")
+                     + f" {rule['windows']} one-minute window(s), {when}, {ep.flow_count:,} SYNs."]
         else:
             title = f"Brute force from {ep.src_ip}: {rule['peak']:,} login attempts in one minute (rule)"
             lines = [f"{ep.src_ip} opened {rule['peak']:,} connections to port 21/22 in the minute starting "
@@ -310,7 +368,10 @@ def save(session: Session, episodes: list[Episode], analysis_id: int | None, mod
         existing = alerts.find_open_alert(
             session, source=ep.source, alert_type=ep.alert_type, host_ip=ep.host_ip,
             start=ep.first, end=ep.last, window=MERGE_GAP.to_pytimedelta(),
-            same=lambda alert, src=ep.src_ip: alert.src_ip == src,
+            # A flood is the same attack while it hits the same VICTIM, even when the sources change
+            # (DDoS / spoofed addresses); everything else is the same while the SOURCE is the same.
+            same=(lambda alert, dst=ep.dst_ip: alert.dst_ip == dst) if ep.alert_type == SYN_FLOOD
+            else (lambda alert, src=ep.src_ip: alert.src_ip == src),
         )
         if existing is not None:
             _extend(existing, ep, analysis_id)

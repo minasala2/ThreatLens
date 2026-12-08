@@ -150,6 +150,7 @@ export const api = {
   addBlocked: (kind: "site" | "email", value: string, reason = "", added_from = "manual") =>
     post<{ item: BlockedItem; warning: string | null }>("/blocklist", { kind, value, reason, added_from }),
   removeBlocked: (id: number) => request<{ removed: number; warning: string | null }>(`/blocklist/${id}`, { method: "DELETE" }),
+  resyncBlocklist: () => post<{ warning: string | null; status: BlocklistStatus }>("/blocklist/resync", {}),
   checkBlockedText: (text: string) => post<{ blocked_addresses: string[]; alert_ids: number[] }>("/blocklist/check-text", { text }),
   // ----- Simple mode: one-click protection, mode and adapter choice -----
   getUiMode: () => request<{ mode: UiMode }>("/settings/ui-mode"),

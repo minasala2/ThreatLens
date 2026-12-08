@@ -91,6 +91,11 @@ class Settings(BaseSettings):
     # One laptop, several IPs (Wi-Fi, lab adapter, a new network): an old IP still counts as
     # this laptop for this many days after it was last seen, then is forgotten (DHCP reuse).
     corr_local_ip_days: float = 7.0
+    # Desktop notifications (Windows toast): warn outside the dashboard tab. The same event
+    # notifies at most once per notify_repeat_minutes; clicking opens the dashboard page.
+    notify_desktop: bool = True
+    notify_repeat_minutes: float = 10.0
+    notify_open_url: str = "http://localhost:5173"
     # A rule-only alert not confirmed by ML is at most "medium" (Appendix G), so it also counts at
     # most this much in an incident's combined score. Without the cap the port-scan rule's 0.93
     # alone would push every incident to critical, whatever the phishing score.

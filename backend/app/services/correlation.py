@@ -257,6 +257,7 @@ def recompute(session: Session, incident: Incident) -> None:
 def _upsert_r1(session: Session, phish: Alert, nets: list[Alert], notes: bool) -> Incident:
     key = f"{RULE_R1}:{phish.host_ip}:{phish.id}"
     incident = session.scalar(select(Incident).where(Incident.corr_key == key))
+    announce = notes and incident is None  # live detection, not a "Re-run correlation" rebuild
     if incident is None:
         incident = Incident(rule=RULE_R1, incident_type=TYPE_POSSIBLE_COMPROMISE, corr_key=key,
                             host_ip=phish.host_ip, status="open", notes=[])
@@ -274,6 +275,10 @@ def _upsert_r1(session: Session, phish: Alert, nets: list[Alert], notes: bool) -
         incident.notes = [*(incident.notes or []),
                           *(_note(f"Alert #{a.id} ({a.alert_type}) linked automatically.") for a in added)]
     recompute(session, incident)
+    if announce:
+        from app.services import notify  # local import: notify is optional, correlation is core
+
+        notify.new_incident(phish.host_ip or "this computer", incident.id)
     return incident
 
 

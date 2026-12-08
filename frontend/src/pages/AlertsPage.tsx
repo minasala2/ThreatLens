@@ -12,7 +12,7 @@ const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 const SOURCES: AlertSource[] = ["phishing", "ids-ml", "ids-rule"];
 const STATUSES: AlertStatus[] = ["new", "acknowledged", "resolved", "false_positive"];
 // What the detectors raise today: the URL model, the network model's classes, the two rules.
-const TYPES = ["phishing_url", "DoS/DDoS", "BruteForce", "PortScan", "port_scan", "brute_force"];
+const TYPES = ["phishing_url", "DoS/DDoS", "BruteForce", "PortScan", "port_scan", "brute_force", "syn_flood"];
 
 /** Filters live in the address bar (?host_ip=...), so other pages can link to a filtered list. */
 export function AlertsPage() {

@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { AlarmBanner } from "./security/AlarmBanner";
 import { FlaggedPopup } from "./security/FlaggedPopup";
 import { IncidentNotifier } from "./security/IncidentNotifier";
+import { StuckBlockBanner } from "./security/StuckBlockBanner";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -11,6 +12,7 @@ export function Layout() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <IncidentNotifier />
+      <StuckBlockBanner />
       <AlarmBanner />
       <FlaggedPopup />
       <div className="flex min-h-0 flex-1">

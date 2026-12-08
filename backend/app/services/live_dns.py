@@ -45,7 +45,7 @@ from typing import Any
 import pandas as pd
 
 from app.db import SessionLocal
-from app.services import blocklist, intel, reputation, scanner
+from app.services import blocklist, intel, notify, reputation, scanner
 from app.services.features.hosts import is_ip, normalise_host, split_host
 
 logger = logging.getLogger(__name__)
@@ -194,6 +194,7 @@ class DnsWatcher:
             with SessionLocal() as session:
                 blocklist.record_attempt(session, "site", blocked, via="website watch (DNS)",
                                          host_ip=self.host_ip_for(src), when=when, detail=f"Name looked up: {name}.")
+            notify.blocked_visit(blocked, name)  # a Windows popup: the dashboard tab may be hidden
             with self._lock:
                 self.counts["blocked"] = self.counts.get("blocked", 0) + 1
             return
@@ -221,6 +222,8 @@ class DnsWatcher:
             scan = scanner.scan_url(session, t.host, host_ip=host_ip, event_time=when, kind="dns")  # type: ignore[arg-type]
             row = {"hostname": scan.hostname, "score": scan.probability, "verdict": scan.final_verdict,
                    "alert_id": scan.alert_id, "scan_id": scan.id, "at": when}
+        if row["alert_id"] is not None:  # warn outside the dashboard too (Windows popup)
+            notify.flagged_site(scan.hostname, float(scan.probability), bool(blocklist.match_site(scan.hostname)))
         with self._lock:
             self.counts["scanned"] += 1
             if row["alert_id"] is not None:

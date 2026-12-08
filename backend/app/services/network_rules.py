@@ -22,6 +22,13 @@ Rules (hackathon scope; SYN flood is cut, see PROGRESS.md):
   one-minute port_scan rule did NOT already catch, so a fast scan is never reported twice.
   Sliding, not fixed buckets: a scan of 8 minutes would often be cut in half by a 10-minute
   bucket boundary. Its alerts use alert type "port_scan" (evidence: "slow scan (10-min window)").
+* syn_flood (live DoS, 2026-12-07): ONE destination receives MORE THAN 1,000 connection attempts
+  (SYNs, all sources together) in one window, aimed at AT MOST 10 distinct ports. Grouped by the
+  destination, not the source, because a DDoS (or spoofed `--rand-source` flood) comes from many
+  addresses at once. The port limit keeps a port scan out: `nmap -p 1-1000` also sends 1,000
+  SYNs to one machine, but to 1,000 different ports; a flood hammers one service. Live only: the
+  offline CIC analysis keeps its ML DoS class and the rules it had (no change to Phase 7 results).
+  Limit: live capture only sees TCP SYNs, so UDP and ICMP floods are not detected.
 """
 
 from __future__ import annotations
@@ -36,11 +43,14 @@ WINDOW = pd.Timedelta(seconds=60)
 PORT_SCAN_MIN_PORTS = 50  # fires when distinct ports > this
 BRUTE_FORCE_MIN_FLOWS = 20  # fires when flows > this
 BRUTE_FORCE_PORTS = (21, 22)
+SYN_FLOOD_MIN_SYNS = 1000  # fires when SYNs to one destination in one window > this
+SYN_FLOOD_MAX_PORTS = 10  # ...and they hit at most this many distinct ports (else: a scan)
 PORT_SCAN = "port_scan"
 BRUTE_FORCE = "brute_force"
 SLOW_SCAN = "slow_scan"  # rule name in rule_hits / evidence; its alerts are alert type PORT_SCAN
 SLOW_SCAN_VARIANT = "slow scan (10-min window)"
-RULE_CLASS = {PORT_SCAN: "PortScan", BRUTE_FORCE: "BruteForce"}  # the ML class each rule mirrors
+SYN_FLOOD = "syn_flood"
+RULE_CLASS = {PORT_SCAN: "PortScan", BRUTE_FORCE: "BruteForce", SYN_FLOOD: "DoS/DDoS"}  # the ML class each rule mirrors
 
 
 def window_start(times: pd.Series) -> pd.Series:
@@ -66,6 +76,28 @@ def brute_force_windows(flows: pd.DataFrame, min_flows: int = BRUTE_FORCE_MIN_FL
     grouped = use.assign(window=window_start(use["time"])).groupby(["src", "window"], observed=True)
     table = grouped.agg(flows=("dport", "size"), ports=("dport", "nunique")).reset_index()
     return table[table["flows"] > min_flows].reset_index(drop=True)
+
+
+def syn_flood_windows(flows: pd.DataFrame, min_syns: int = SYN_FLOOD_MIN_SYNS,
+                      max_ports: int = SYN_FLOOD_MAX_PORTS) -> pd.DataFrame:
+    """One row per (dst, window) that fires: columns dst, window, flows (SYNs), sources (distinct
+    source addresses), ports (distinct destination ports)."""
+    grouped = flows.assign(window=window_start(flows["time"])).groupby(["dst", "window"], observed=True)
+    table = grouped.agg(flows=("dport", "size"), sources=("src", "nunique"), ports=("dport", "nunique")).reset_index()
+    return table[(table["flows"] > min_syns) & (table["ports"] <= max_ports)].reset_index(drop=True)
+
+
+def flood_hit_mask(flows: pd.DataFrame, floods: pd.DataFrame) -> pd.Series:
+    """Flows inside a (dst, window) that the syn_flood rule fired for."""
+    key = pd.MultiIndex.from_arrays([flows["dst"], window_start(flows["time"])])
+    return pd.Series(key.isin(pd.MultiIndex.from_frame(floods[["dst", "window"]])), index=flows.index)
+
+
+def brute_hit_mask(flows: pd.DataFrame, brute: pd.DataFrame) -> pd.Series:
+    """Flows the brute_force rule counted: port 21/22 inside a (src, window) that fired."""
+    key = pd.MultiIndex.from_arrays([flows["src"], window_start(flows["time"])])
+    hit = key.isin(pd.MultiIndex.from_frame(brute[["src", "window"]])) & flows["dport"].isin(BRUTE_FORCE_PORTS).to_numpy()
+    return pd.Series(hit, index=flows.index)
 
 
 def slow_scan_windows(flows: pd.DataFrame, exclude: pd.Series | None = None, min_ports: int = 100,

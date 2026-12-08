@@ -1,4 +1,12 @@
-"""Live mode, rules only (live-lite branch): listen on one interface and run the port-scan rule.
+"""Live mode, rules only (live-lite branch): listen on one interface and run the network rules.
+
+Rules on live traffic (all in services/network_rules.py):
+* port_scan (one minute) and slow_scan (10 minutes): PortScan class;
+* brute_force: more than 20 connections a minute from one source to FTP/SSH (21/22): BruteForce
+  class (added for live mode 2026-12-07; the rule existed for flow files since Phase 7);
+* syn_flood: more than 1,000 SYNs a minute to one machine on at most 10 ports: DoS/DDoS class
+  (live only, 2026-12-07).
+So all three attack classes of the project scope are detected on real traffic, not only in files.
 
 What it does
 * Listens (never sends) on one interface with scapy + Npcap, keeping only TCP packets with SYN
@@ -167,28 +175,63 @@ def check_rows(session: Session, rows: list[Row], home: tuple, state: SlowState 
     state = SlowState() if state is None else state
     result: dict[str, Any] = {"syn_packets": len(rows), "windows_fired": 0, "slow_windows_fired": 0,
                               "created": [], "extended": []}
+    result.update(brute_windows_fired=0, flood_windows_fired=0)
     if not rows:
         return result
     flows = _frame(rows)
     scans = network_rules.port_scan_windows(flows)
     result["windows_fired"] = int(len(scans))
     fast = network_rules.scan_hit_mask(flows, scans) if not scans.empty else pd.Series(False, index=flows.index)
-    state.history.extend(r for r, f in zip(rows, fast.to_numpy()) if not f)
-    episodes: list[network_alerts.Episode] = []
+    floods = network_rules.syn_flood_windows(flows)
+    result["flood_windows_fired"] = int(len(floods))
+    flooded = network_rules.flood_hit_mask(flows, floods) if not floods.empty else pd.Series(False, index=flows.index)
+    # The slow-scan memory skips flood packets: they are one port (never a scan) and can be 100,000s.
+    keep = ~(fast.to_numpy() | flooded.to_numpy())
+    state.history.extend(r for r, k in zip(rows, keep) if k)
+    scan_eps: list[network_alerts.Episode] = []
     if not scans.empty:
-        hits = flows[fast.to_numpy()].copy()
-        hits["host"], hits["role"] = network_rules.hosts_for(hits["src"], hits["dst"], home)
-        episodes = network_alerts.rule_episodes(network_rules.PORT_SCAN, hits, scans)
+        scan_eps = network_alerts.rule_episodes(network_rules.PORT_SCAN, _with_hosts(flows[fast.to_numpy()], home), scans)
     slow_eps = _slow_episodes(flows, state, home)
     result["slow_windows_fired"] = len(slow_eps)
-    slow_eps, _ = network_alerts.fold_slow_into_scans(episodes, slow_eps)
-    episodes = [*episodes, *slow_eps]
+    slow_eps, _ = network_alerts.fold_slow_into_scans(scan_eps, slow_eps)
+    brute = network_rules.brute_force_windows(flows)
+    result["brute_windows_fired"] = int(len(brute))
+    brute_eps: list[network_alerts.Episode] = []
+    if not brute.empty:
+        hit = network_rules.brute_hit_mask(flows, brute).to_numpy()
+        brute_eps = network_alerts.rule_episodes(network_rules.BRUTE_FORCE, _with_hosts(flows[hit], home), brute)
+        # A scanner touching port 22 forty times is a scan, not a password attack (Phase 7 rule).
+        brute_eps = network_alerts.fold_brute_force_into_scans([*scan_eps, *slow_eps], brute_eps)
+    flood_eps: list[network_alerts.Episode] = []
+    if not floods.empty:
+        flood_eps = network_alerts.flood_episodes(_with_hosts(flows[flooded.to_numpy()], home), floods)
+        flood_eps = network_alerts.fold_floods_into_brute_force(brute_eps, flood_eps)
+    episodes = [*scan_eps, *slow_eps, *brute_eps, *flood_eps]
     if not episodes:
         return result
     network_alerts.rule_severity(episodes, [])  # no ML on live traffic: rule-only = at most medium
     saved = network_alerts.save(session, episodes, analysis_id=None, model_id=None)
     result.update(saved)
+    _announce(session, saved["created"])
     return result
+
+
+def _with_hosts(part: pd.DataFrame, home: tuple) -> pd.DataFrame:  # type: ignore[type-arg]
+    """A copy of the rule's flows with the HOME_NET host and its role (originator / target)."""
+    part = part.copy()
+    part["host"], part["role"] = network_rules.hosts_for(part["src"], part["dst"], home)
+    return part
+
+
+def _announce(session: Session, alert_ids: list[int]) -> None:
+    """A Windows popup for each NEW live network alert (Gap 1): the dashboard may be hidden."""
+    from app.models.scan import Alert
+    from app.services import notify
+
+    for alert_id in alert_ids:
+        alert = session.get(Alert, alert_id)
+        if alert is not None:
+            notify.network_attack(alert.alert_type, alert.src_ip or "?", alert.dst_ip or "?", alert.title)
 
 
 # ----- the running capture --------------------------------------------------------------------
