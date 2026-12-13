@@ -39,7 +39,7 @@ def test_flagged_site_wording_depends_on_auto_block() -> None:
     notify.flagged_site("dropbox-share-files.com", 0.578, auto_blocked=False)
     notify.flagged_site("paypa1-login.xyz", 0.97, auto_blocked=True)
     warn, blocked = notify.sent
-    assert warn["title"] == "Possible phishing website" and "58%" in warn["body"]
+    assert warn["title"] == "Suspicious site flagged" and "58%" in warn["body"]
     assert "passwords" in warn["body"] and warn["url"].endswith("/check")
     assert blocked["title"] == "Dangerous website blocked" and blocked["url"].endswith("/blocked")
 

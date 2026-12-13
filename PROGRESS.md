@@ -430,3 +430,26 @@ critique. Still to do: a true cross-dataset test (train CIC-IDS2017, test CSE-CI
 - Also found: an hping3 flood left running in Kali for ~1 h (13:12-14:12, ~4 million SYNs) stayed ONE alert (#43).
 - Limitation: the DNS watch scans each name once per protection session, so a repeat visit to the same site raises no
   new alert until protection is restarted (by design, avoids duplicates).
+
+### 2026-12-08: comparison experiment runner (Chapter 3.9.4)
+- backend/scripts/experiment.py (stdlib only, uses the app's HTTP API): `start S1..S4 [--delay 1|5|15|30]`, `attack`,
+  `end`, `status`, `score`. Every run starts with the demo reset (clears alerts/incidents so runs cannot link to each
+  other) and a protection restart (fresh DNS-watch session); the database is backed up once to
+  backend/data/experiment/backup-<time>/ before the first run. Snapshots per run: backend/data/experiment/runs/R##.json;
+  results: backend/data/experiment/results.md + results.json (git-ignored folder; copy results.md to docs/results/).
+- Scoring: phishing-only = any phishing alert (not blocked attempt, not false positive); network-only = any originator
+  network alert; correlation = any R1 incident. Time to detection from the typed `attack` moment to created_at.
+- Attack in S1/S3 = nmap -sT -Pn -p 1-1000 192.168.56.101 from the laptop. S3 includes 5 min of normal browsing first
+  (measures background-lookup false links, decision A). Plan: 3 runs per S1 delay + 3 each of S2-S4 = 21 runs.
+- Tests: tests/test_experiment_score.py (3, scoring logic).
+
+### 2026-12-13: Windows notification with buttons (student request: "make this show everywhere")
+- A flagged site now raises a Windows toast with Block / Not a threat / Later, the same choices as the in-app popup,
+  and it stays on screen until chosen (scenario "reminder"). Buttons open one-time links
+  http://127.0.0.1:8000/api/notify/act/<token> (random, single use, 24 h): Block -> blocklist.add (added_from popup);
+  Not a threat -> alert false_positive + re-correlation (same as the Alerts page). A confirmation page opens in the
+  default browser. Auto-blocked sites keep the plain "blocked for you" toast.
+- The toast XML is built and escaped in Python and passed to PowerShell in one env var. PowerShell errors go to
+  data/logs/notify.log (the plain toasts were not appearing on 8 Dec; the log shows why next time).
+- POST /api/notify/test shows a test toast with a working test button.
+- Tests: tests/test_notify_buttons.py (6); test_notify.py title updated ("Suspicious site flagged").

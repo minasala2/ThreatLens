@@ -96,6 +96,8 @@ class Settings(BaseSettings):
     notify_desktop: bool = True
     notify_repeat_minutes: float = 10.0
     notify_open_url: str = "http://localhost:5173"
+    # Where a notification BUTTON sends its one-time action (this backend, never the frontend dev server).
+    notify_api_url: str = "http://127.0.0.1:8000"
     # A rule-only alert not confirmed by ML is at most "medium" (Appendix G), so it also counts at
     # most this much in an incident's combined score. Without the cap the port-scan rule's 0.93
     # alone would push every incident to critical, whatever the phishing score.

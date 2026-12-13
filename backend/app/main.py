@@ -23,7 +23,7 @@ from app.services.ingest import configure_arrow
 from app.db import SessionLocal
 from app.services import blocklist
 from app.services.block_listener import listener as block_listener
-from app.routers import alerts, blocklist as blocklist_router, cleaning, dashboard, datasets, feature_sets, health, incidents, jobs, live, models, network, protection, scan, settings as settings_router, training, uploads
+from app.routers import alerts, blocklist as blocklist_router, cleaning, dashboard, datasets, feature_sets, health, incidents, jobs, live, models, network, notify as notify_router, protection, scan, settings as settings_router, training, uploads
 
 logger = logging.getLogger("threatifier")
 settings = get_settings()
@@ -103,3 +103,4 @@ app.include_router(uploads.router, prefix="/api")
 app.include_router(settings_router.router, prefix="/api")
 app.include_router(protection.router, prefix="/api")
 app.include_router(blocklist_router.router, prefix="/api")
+app.include_router(notify_router.router, prefix="/api")

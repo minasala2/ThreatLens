@@ -223,7 +223,8 @@ class DnsWatcher:
             row = {"hostname": scan.hostname, "score": scan.probability, "verdict": scan.final_verdict,
                    "alert_id": scan.alert_id, "scan_id": scan.id, "at": when}
         if row["alert_id"] is not None:  # warn outside the dashboard too (Windows popup)
-            notify.flagged_site(scan.hostname, float(scan.probability), bool(blocklist.match_site(scan.hostname)))
+            notify.flagged_site(scan.hostname, float(scan.probability), bool(blocklist.match_site(scan.hostname)),
+                                alert_id=row["alert_id"])
         with self._lock:
             self.counts["scanned"] += 1
             if row["alert_id"] is not None:
