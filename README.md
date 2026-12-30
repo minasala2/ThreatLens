@@ -1,11 +1,70 @@
-# Threatifier: AI Cyber Threat Detection Platform
+# Threatifier
 
-A web application for training and using machine-learning models that detect cyber threats:
-a **Phishing Scanner** (legitimate / phishing) and a **Network Analyzer**
-(Benign, DoS/DDoS, BruteForce, PortScan), with a security dashboard for alerts and incidents.
+**Does linking phishing alerts to the same computer's later network activity detect compromised
+machines better, or earlier, than either detector alone?**
 
-Final-year Computer Engineering project. Build progress is tracked in [PROGRESS.md](PROGRESS.md);
-the full specification is in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+Threatifier is a senior research project in Computer Engineering (Sulaymaniyah, Kurdistan Region,
+Iraq). It combines a phishing detector and a network intrusion detector in one web application,
+and correlates their alerts into incidents.
+
+```mermaid
+flowchart LR
+    A[Visited hostname] --> B[Phishing scanner<br/>reputation lists + ML]
+    C[Network traffic] --> D[Network detection<br/>live rules / ML on flow files]
+    B --> E[Correlation<br/>same host, fading over time]
+    D --> E
+    E --> F[Incident on the dashboard]
+```
+
+## What works today
+
+- **Phishing scanner:** checks links with reputation lists and an XGBoost model.
+- **Network analyzer:** Random Forest on flow files (Benign, DoS/DDoS, BruteForce, PortScan).
+- **Live mode:** rules detect port scans, brute force and SYN floods on real traffic.
+- **Correlation:** a phishing alert followed by suspicious traffic from the same host becomes an
+  incident. The link gets weaker as time passes.
+- **Response:** flagged sites raise a notification. Sites can be blocked by the user, or
+  automatically when the evidence is strong, and unblocked at any time.
+
+## Results so far
+
+| Test | Result |
+|---|---|
+| Network model (Random Forest), later unseen traffic, CIC-IDS2017 | macro-F1 **0.861** |
+| Network model, PortScan class only | F1 **0.477** |
+| Phishing URL model (XGBoost, active version) | macro-F1 **0.864** |
+| Same URL model without two easy hosting domains | macro-F1 **0.795** |
+| Lab test: real browser click, then an SSH brute-force attack | one HIGH incident, about 45 s after the attack began |
+
+### Pilot experiment: phishing-only vs network-only vs correlation
+
+15 lab runs (13 December 2026): 6 with a phishing click followed by an attack, and 9 without a
+compromise.
+
+| Approach | Compromises detected | False alarms | Median time from attack to detection |
+|---|---|---|---|
+| Phishing-only | 6 / 6 | 6 / 9 | alert came before the attack |
+| Network-only | 6 / 6 | 3 / 9 | 24.4 s |
+| **Correlation** | 6 / 6 | **2 / 9** | 24.4 s |
+
+In this pilot, correlation raised the fewest false alarms but was **not faster** than network-only.
+The difference from network-only is a single run, so this is an early sign, not proof. Raw numbers:
+[experiment results](docs/results/experiment_results_2026-12-13.json).
+
+**Known weaknesses.** A random train/test split gives the network model 0.995, but it detects only
+63.5 % of attacks from a DoS tool it never saw, and 6.0 % of an attack class it never saw. See
+[the generalization results](docs/results/generalization_results_2026-12-08.json). Background DNS
+lookups can also create false links between alerts.
+
+## Next steps
+
+- Complete the planned 21 runs, then add more, with different delays between click and attack.
+- Fine-tune small transformer models for phishing **email** detection and compare them with
+  classical baselines.
+- Reduce false links, and release the labelled lab dataset.
+
+Build notes are in [PROGRESS.md](PROGRESS.md) and the specification is in
+[docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Requirements
 
@@ -53,10 +112,11 @@ npm run dev
 npm run build      # type-check + production build
 ```
 
-## Live mode, rules only (live-lite branch)
+## Live mode
 
 Network Analyzer -> **Live (rules only)**. Threatifier listens on one interface (scapy + Npcap)
-and every 60 s runs the port-scan rule (one source, SYNs to more than 50 ports in a minute).
+and every 60 s runs rules for port scans (one source, SYNs to more than 50 ports in a minute),
+brute force (more than 20 connections a minute to port 21 or 22) and SYN floods.
 Alerts go through the normal alert and correlation code. **No AI model runs on live traffic:**
 the models need exact CICFlowMeter features a live extractor would not reproduce.
 
@@ -73,7 +133,7 @@ the models need exact CICFlowMeter features a live extractor would not reproduce
   `nmap -sT -p 1-1000 <your IP>` (shown in the panel, ready to copy). The incident appears on
   the Dashboard within about a minute (or click "Check rules now").
 
-### DNS watch: automatic phishing detection (live-dns branch)
+### DNS watch: automatic phishing detection
 
 With "Watch DNS for phishing" ticked, a second listener reads DNS **query names** on Wi-Fi.
 Each new hostname goes through the Phishing Scanner (popular domains are skipped first, hosting
@@ -92,9 +152,10 @@ verdict becomes a normal alert, so a later port scan of your laptop links into a
 * **Clean demo:** Phishing Scanner -> Reset demo data (deletes scans, alerts and incidents), close
   other browser tabs, Start live mode, open `http://dropbox-share-files.com/login`, check that the
   panel lists only that host as flagged, then run the nmap command. Any other phishing alert on
-  your laptop in the last 2 hours makes its own incident too.
+  your laptop in the last few hours can make its own incident too.
 
 ## Ethics
 
 Live capture only on networks you own or are authorised to monitor. Attack traffic is only
-generated inside an isolated VM lab. Threatifier detects and alerts; it never blocks or attacks.
+generated in our own lab, between machines we control. Threatifier never attacks other systems.
+Blocking affects only the computer it runs on.
